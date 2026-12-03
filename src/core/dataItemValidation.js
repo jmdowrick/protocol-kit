@@ -4,7 +4,18 @@
  * when it runs: operation_kwargs and cost_kwargs against its funcs, and references to other items.
  */
 import { DATA_ITEM_VOCABULARY, DATA_TYPES, DEFAULT_COST_TYPE, RESERVED_COST_KWARGS, RESERVED_OPERATION_KWARGS } from './dataItemVocabulary.js'
-import { LEGACY_ADVICE, LEGACY_KEYS, NO_OPERATION_SPELLINGS, checkItemNamesUnique, checkOperationReferences, checkValueShape, readOperation, readPredictionEntries } from './predictionValidation.js'
+import {
+  LEGACY_ADVICE,
+  LEGACY_KEYS,
+  NO_OPERATION_SPELLINGS,
+  checkItemNamesUnique,
+  checkOperationReferences,
+  checkValueShape,
+  findSourceKeys,
+  readOperation,
+  readPredictionEntries,
+  readSourceAsDataReference,
+} from './predictionValidation.js'
 import { formatPythonFloat, formatPythonList, formatPythonRepr, formatPythonStr, getPythonTypeName } from './pythonFormat.js'
 import { isMapping } from './protocolShapes.js'
 
@@ -52,7 +63,8 @@ const SCHEMA = {
   sample_rate: { types: NUMBER, isAllowed: isNumber, fallback: () => null },
   species: { types: STRING, isAllowed: isString, fallback: () => null },
   location: { types: STRING, isAllowed: isString, fallback: () => null },
-  source: { types: "(<class 'str'>, <class 'dict'>)", isAllowed: (value) => isString(value) || isMapping(value), fallback: () => null },
+  // An item's `source` is read as this (readSourceAsDataReference).
+  data_reference: { types: STRING, isAllowed: isString, fallback: () => null },
   t_path: { types: STRING, isAllowed: isString, fallback: () => null },
   value_path: { types: STRING, isAllowed: isString, fallback: () => null },
 }
@@ -78,7 +90,7 @@ const READ_KEYS = [
   'cost_type',
   'obs_dt',
   'prob_dist_params',
-  'source',
+  'data_reference',
   'comment',
 ]
 const DISTRIBUTION_COSTS = '(kernel_density_estimation, multimodal_gaussian, poisson_MLE)'
@@ -214,9 +226,9 @@ function hydrateItem(item, index) {
   if (hydrated.data_type !== 'series') return { error: null, item: hydrated }
   const shapeError = checkValueShape(`data_items[${index}] ('${formatCell(hydrated.data_item_name ?? '<unknown>')}')`, { data_type: 'series', value: hydrated.value ?? null, std: null, obs_dt: 1 })
   if (shapeError) return { error: shapeError, item: null }
-  // Legacy: the value's file named by voltage or current, or in a source dict.
+  // Legacy: the value's file named by voltage or current.
   const pickPath = (voltage, current) => (/I_tot/.test(String(hydrated.data_item_name ?? '')) ? current || voltage : voltage || current)
-  let tPath = hydrated.t_path
+  const tPath = hydrated.t_path
   let valuePath = hydrated.value_path
   if (valuePath == null) {
     const { vm_path: voltage, im_path: current } = hydrated
@@ -226,25 +238,6 @@ function hydrateItem(item, index) {
       valuePath = pickPath(voltage, current)
       if (valuePath) hydrated.value_path = valuePath
     }
-  }
-  if (isMapping(hydrated.source)) {
-    const source = hydrated.source
-    const take = (key) => {
-      const value = source[key] ?? null
-      delete source[key]
-      return value
-    }
-    if (tPath == null) {
-      tPath = take('t_path')
-      if (tPath) hydrated.t_path = tPath
-    }
-    if (valuePath == null) {
-      let path = take('value_path')
-      if (path == null) path = pickPath(take('vm_path'), take('im_path'))
-      if (path) hydrated.value_path = valuePath = path
-    }
-    if (source.description && Object.keys(source).length === 1) hydrated.source = source.description
-    else if (!Object.keys(source).length) delete hydrated.source
   }
   const hasValue = 'value' in hydrated && !isMissing(hydrated.value) && (!Array.isArray(hydrated.value) || hydrated.value.length > 0)
   if (hasValue && (tPath || valuePath)) {
@@ -375,7 +368,7 @@ function readItems(items, { places = items.map((_, index) => index), isBareList 
   if (badEntry >= 0) return fail(`data_items[${places[badEntry]}] must be a dict, got ${formatPythonClass(items[badEntry])}`)
   let migrated
   try {
-    migrated = items.map((item, index) => migrateLegacyKeys(item, places[index]))
+    migrated = items.map((item, index) => readSourceAsDataReference(migrateLegacyKeys(item, places[index])))
   } catch (error) {
     return fail(error.message)
   }
@@ -411,7 +404,7 @@ const listRawItems = (document) => (Array.isArray(document) ? document : isMappi
  * @param {Object|Array} document
  * @returns {{error: string|null, dataItems: Array<Object>|null}} CA's error, or each data item as its frame has it:
  *   data_item_name, data_type, unit, weight, operands, operation, the labels, operation_kwargs, cost_kwargs, value, std,
- *   experiment_idx, subexperiment_idx, plot_type, plot_color, cost_type, obs_dt, prob_dist_params, source and comment,
+ *   experiment_idx, subexperiment_idx, plot_type, plot_color, cost_type, obs_dt, prob_dist_params, data_reference and comment,
  *   defaults filled in and a series' std one per sample.
  */
 export function readDataItemsAsCircAutogen(document) {
@@ -648,6 +641,7 @@ export function validateDataItems(document, { vocabulary = DATA_ITEM_VOCABULARY 
     if (!isMapping(item)) return
     const name = item.data_item_name ?? item.variable
     const where = `data_items[${index}] ('${formatCell(name ?? '<unknown>')}')`
+    if (Object.hasOwn(item, 'source')) itemWarnings[index].push(...findSourceKeys([item], where))
     const experiment = item.experiment_idx ?? 0
     const sub = item.subexperiment_idx ?? 0
     if (simTimes && Number.isInteger(experiment) && Number.isInteger(sub)) {

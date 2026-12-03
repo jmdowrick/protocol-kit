@@ -7,7 +7,7 @@
  */
 import { DATA_ITEM_VOCABULARY } from './dataItemVocabulary.js'
 import { isMapping } from './protocolShapes.js'
-import { LEGACY_KEYS, readOperation } from './predictionValidation.js'
+import { LEGACY_KEYS, REPLACED_KEYS, readOperation } from './predictionValidation.js'
 
 // How a file may spell "no marker", as CA reads a plot_type.
 const NO_PLOT_SPELLINGS = ['None', 'none', 'NONE', 'null', 'Null']
@@ -42,17 +42,17 @@ const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b)
  * @returns {{name: string, dataType: string, operands: string[], unit: string, operation: string, operationKwargs:
  *   Object, value: number|number[]|null, std: number|number[]|null, obsDt: number|null, probDistParams: Object|null,
  *   weight: number|null, experiment: number, subexperiment: number, costType: string, costKwargs: Object, plotType:
- *   string|null, plotColor: string, traceName: string, itemName: string, source: string, comment: string,
+ *   string|null, plotColor: string, traceName: string, itemName: string, dataReference: string, comment: string,
  *   isValueEditable: boolean, original: Object}} `operation` and `costType` are '' for none (CA's default cost);
  *   `plotType` is null for none set (CA's default for the data type) and '' for no marker; `traceName` and `itemName`
- *   are '' for CA's defaults; `source` is '' for a dict of files, which it keeps. `isValueEditable` is false for a
+ *   are '' for CA's defaults; `dataReference` is the item's `source` when it has none. `isValueEditable` is false for a
  *   frequency, or a series read from files.
  */
 export function readDataItem(item) {
   const entry = isMapping(item) ? item : {}
   const dataType = entry.data_type === 'timeseries' ? 'series' : typeof entry.data_type === 'string' ? entry.data_type : 'constant'
   const plotType = entry.plot_type == null ? null : NO_PLOT_SPELLINGS.includes(entry.plot_type) ? '' : entry.plot_type === 'timeseries' ? 'series' : String(entry.plot_type)
-  const isFromFiles = dataType === 'series' && entry.value == null && !!(entry.value_path || entry.vm_path || entry.im_path || isMapping(entry.source))
+  const isFromFiles = dataType === 'series' && entry.value == null && !!(entry.value_path || entry.vm_path || entry.im_path)
   const text = (value) => (typeof value === 'string' ? value : '')
   return {
     name: String(entry.data_item_name ?? entry.variable ?? ''),
@@ -74,7 +74,7 @@ export function readDataItem(item) {
     plotColor: text(entry.plot_color),
     traceName: text(entry.trace_name_for_plotting ?? entry.name_for_plotting),
     itemName: text(entry.item_name_for_plotting),
-    source: text(entry.source),
+    dataReference: text(entry.data_reference ?? entry.source),
     comment: text(entry.comment),
     isValueEditable: dataType !== 'frequency' && !isFromFiles,
     original: isMapping(item) ? item : null,
@@ -109,7 +109,7 @@ export const createDataItem = ({ experiment = 0, subexperiment = 0 } = {}) => ({
   plotColor: '',
   traceName: '',
   itemName: '',
-  source: '',
+  dataReference: '',
   comment: '',
   isValueEditable: true,
   original: null,
@@ -160,8 +160,11 @@ const WRITERS = {
     delete item.name_for_plotting
   },
   itemName: (item, { itemName }) => setOrDelete(item, 'item_name_for_plotting', itemName),
-  // A dict of files is kept when the text is cleared.
-  source: (item, { source }) => (source ? (item.source = source) : typeof item.source === 'string' && delete item.source),
+  // Written as data_reference, which replaced source.
+  dataReference: (item, { dataReference }) => {
+    setOrDelete(item, 'data_reference', dataReference)
+    delete item.source
+  },
   comment: (item, { comment }) => setOrDelete(item, 'comment', comment),
 }
 export const DATA_ITEM_FIELDS = Object.keys(WRITERS)
@@ -176,10 +179,11 @@ const DEPENDS_ON = { operationKwargs: 'operation' }
  * @returns {Object} A copy.
  */
 function migrateLegacyKeys(item) {
+  const renamed = { ...LEGACY_KEYS, ...REPLACED_KEYS }
   return Object.fromEntries(
     Object.entries(item).flatMap(([key, value]) => {
-      if (!Object.hasOwn(LEGACY_KEYS, key)) return [[key, value]]
-      return Object.hasOwn(item, LEGACY_KEYS[key]) ? [] : [[LEGACY_KEYS[key], value]]
+      if (!Object.hasOwn(renamed, key)) return [[key, value]]
+      return item[renamed[key]] != null ? [] : [[renamed[key], value]]
     })
   )
 }

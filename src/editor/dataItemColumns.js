@@ -20,7 +20,7 @@ export const DATA_ITEM_COLUMNS = [
   { key: 'cost', label: 'cost_type', place: 'detail' },
   { key: 'plot', label: 'plot_type', place: 'detail' },
   { key: 'operationKwargs', label: 'operation kwargs', place: 'detail' },
-  { key: 'source', label: 'source', place: 'detail' },
+  { key: 'dataReference', label: 'data_reference', place: 'detail' },
   { key: 'comment', label: 'comment', place: 'detail' },
   { key: 'differentiable', label: 'differentiable', place: 'flag' },
 ]
@@ -39,10 +39,11 @@ export const DATA_ITEM_COLUMN_PRESETS = {
  * Reads the columns a host asks for: a preset's name, or a list of keys.
  *
  * @param {string|string[]} columns
- * @returns {string[]} The keys known, in the editor's order; a preset unknown is 'cuflynx'.
+ * @returns {string[]} The keys known, in the editor's order ('source' read as 'dataReference'); a preset unknown is
+ *   'cuflynx'.
  */
 export function resolveDataItemColumns(columns) {
-  const asked = Array.isArray(columns) ? columns : (DATA_ITEM_COLUMN_PRESETS[columns] ?? DATA_ITEM_COLUMN_PRESETS.cuflynx).columns
+  const asked = Array.isArray(columns) ? columns.map((key) => (key === 'source' ? 'dataReference' : key)) : (DATA_ITEM_COLUMN_PRESETS[columns] ?? DATA_ITEM_COLUMN_PRESETS.cuflynx).columns
   return KEYS.filter((key) => asked.includes(key))
 }
 

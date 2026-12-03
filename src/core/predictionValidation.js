@@ -28,6 +28,7 @@ const SCHEMA = {
   operation: { types: STRING, isAllowed: isString, isOptional: true },
   operation_kwargs: { types: "(<class 'dict'>,)", isAllowed: isMapping, isOptional: true },
   subexperiment_idx: { types: INTEGER, isAllowed: isInteger, isOptional: true },
+  data_reference: { types: STRING, isAllowed: isString, isOptional: true },
 }
 export const PREDICTION_ITEM_KEYS = Object.keys(SCHEMA)
 // Keys superseded by circulatory_autogen #466, and the key that now carries each.
@@ -42,6 +43,8 @@ export const LEGACY_ADVICE = {
     "label of the trace, and 'item_name_for_plotting' for the item's own label (in sensitivity tables and the like), " +
     "which defaults to '<trace_name_for_plotting> (<operation>)'.",
 }
+// The key that replaced each of an item's keys, which circulatory_autogen #618 still reads as it.
+export const REPLACED_KEYS = { source: 'data_reference' }
 // How an obs_data file may spell "no operation".
 export const NO_OPERATION_SPELLINGS = ['', 'None', 'none', 'Null', 'null', 'nan']
 // What needs circulatory_autogen #536: released libcuflynx (0.7.3) and CUFLynx refuse these keys.
@@ -62,6 +65,35 @@ const formatPythonClass = (value) => `<class '${getPythonTypeName(value)}'>`
  * @returns {*} The operation, or null.
  */
 export const readOperation = (operation) => (operation == null || NO_OPERATION_SPELLINGS.includes(String(operation).trim()) ? null : operation)
+
+/**
+ * Reads an item's `source` as its `data_reference`, as CA's read_source_as_data_reference does: an item with both keeps
+ * its data_reference.
+ *
+ * @param {*} item - A data item or prediction item.
+ * @returns {*} A copy without `source`, or the item itself when it has none.
+ */
+export function readSourceAsDataReference(item) {
+  if (!isMapping(item) || !Object.hasOwn(item, 'source')) return item
+  const { source, ...read } = item
+  return read.data_reference == null ? { ...read, data_reference: source } : read
+}
+
+/**
+ * Says how many of a list's items use `source`, as CA warns once per obs_data file.
+ *
+ * @param {*} items
+ * @param {string} where - How the list is named.
+ * @returns {string[]} CA's warning, or none.
+ */
+export function findSourceKeys(items, where) {
+  const count = Array.isArray(items) ? items.filter((item) => isMapping(item) && Object.hasOwn(item, 'source')).length : 0
+  if (!count) return []
+  return [
+    `${where}: ${count} item(s) use 'source', which has been replaced by 'data_reference'. Each is read as the item's data_reference ` +
+      "(one with both keeps its data_reference); rename the key in the file.",
+  ]
+}
 
 /**
  * Brings an item's legacy keys up to date, as CA's migrate_legacy_obs_item_keys does for prediction_items: a
@@ -174,7 +206,7 @@ export function readPredictionItem(rawEntry, index, simTimes) {
   if (!isMapping(rawEntry)) return { error: `prediction_items[${index}] must be a dict, got ${formatPythonClass(rawEntry)}`, entry: null }
   let entry
   try {
-    entry = migrateLegacyKeys(rawEntry, index)
+    entry = readSourceAsDataReference(migrateLegacyKeys(rawEntry, index))
   } catch (error) {
     return { error: error.message, entry: null }
   }
@@ -361,6 +393,7 @@ export function readPredictionItemsAsCircAutogen(document) {
       obs_dts: column('obs_dt'),
       operations: column('operation'),
       operation_kwargs: column('operation_kwargs'),
+      data_references: column('data_reference'),
     },
   }
 }
@@ -451,5 +484,5 @@ export function validatePredictionItems(document, { dt } = {}) {
     const error = checkOperationRange(entry.operation_kwargs, { duration, dt })
     if (error) itemErrors[index].push(`prediction_items[${index}] ('${entry.data_item_name}'): ${error}`)
   })
-  return { errors: [...itemErrors.flat(), ...errors], warnings: findPredictionItemLimits(document), itemErrors }
+  return { errors: [...itemErrors.flat(), ...errors], warnings: [...findSourceKeys(items, 'prediction_items'), ...findPredictionItemLimits(document)], itemErrors }
 }

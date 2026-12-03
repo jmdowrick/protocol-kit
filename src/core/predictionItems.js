@@ -7,7 +7,7 @@
  */
 import { isMapping } from './protocolShapes.js'
 import { renamePlotGroup } from './predictionPlots.js'
-import { LEGACY_KEYS, nameItemForPlotting, readOperation } from './predictionValidation.js'
+import { LEGACY_KEYS, REPLACED_KEYS, nameItemForPlotting, readOperation } from './predictionValidation.js'
 
 // The keys of held-out data, which make an item validation data.
 const DATA_KEYS = ['value', 'std', 'data_type', 'obs_dt']
@@ -135,10 +135,11 @@ const DEPENDS_ON = { operationKwargs: 'operation' }
  * @returns {Object} A copy.
  */
 function migrateLegacyKeys(item) {
+  const renamed = { ...LEGACY_KEYS, ...REPLACED_KEYS }
   return Object.fromEntries(
     Object.entries(item).flatMap(([key, value]) => {
-      if (!Object.hasOwn(LEGACY_KEYS, key)) return [[key, value]]
-      return Object.hasOwn(item, LEGACY_KEYS[key]) ? [] : [[LEGACY_KEYS[key], value]]
+      if (!Object.hasOwn(renamed, key)) return [[key, value]]
+      return item[renamed[key]] != null ? [] : [[renamed[key], value]]
     })
   )
 }
