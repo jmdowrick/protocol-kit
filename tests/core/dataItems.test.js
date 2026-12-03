@@ -97,18 +97,24 @@ describe('readDataItem and buildDataItem', () => {
     expect('plot_type' in buildDataItem({ ...row, plotType: null })).toBe(false)
   })
 
-  it('round-trips the labels, colour, source and comment, and drops them when cleared', () => {
-    const item = { ...PEAK, trace_name_for_plotting: 'V', item_name_for_plotting: 'V peak', plot_color: 'tab:red', source: 'Smith 2020', comment: 'noisy' }
+  it('round-trips the labels, colour, data_reference and comment, and drops them when cleared', () => {
+    const item = { ...PEAK, trace_name_for_plotting: 'V', item_name_for_plotting: 'V peak', plot_color: 'tab:red', data_reference: 'Smith 2020', comment: 'noisy' }
     const row = readDataItem(item)
-    expect(row).toMatchObject({ traceName: 'V', itemName: 'V peak', plotColor: 'tab:red', source: 'Smith 2020', comment: 'noisy' })
-    expect(buildDataItem({ ...row, traceName: '', itemName: '', plotColor: '', source: '', comment: '' })).toEqual(PEAK)
+    expect(row).toMatchObject({ traceName: 'V', itemName: 'V peak', plotColor: 'tab:red', dataReference: 'Smith 2020', comment: 'noisy' })
+    expect(buildDataItem({ ...row, traceName: '', itemName: '', plotColor: '', dataReference: '', comment: '' })).toEqual(PEAK)
   })
 
-  it('never clobbers a source of files', () => {
-    const item = { ...PEAK, source: { value_path: 'x.npy' } }
-    const row = readDataItem(item)
-    expect(row.source).toBe('')
-    expect(buildDataItem({ ...row, comment: 'x' }).source).toEqual({ value_path: 'x.npy' })
+  it("reads a source as the data_reference and writes it as one, as CA reads it since #618", () => {
+    const row = readDataItem({ ...PEAK, source: 'Smith 2020' })
+    expect(row.dataReference).toBe('Smith 2020')
+    expect(buildDataItem({ ...row, comment: 'x' })).toEqual({ ...PEAK, data_reference: 'Smith 2020', comment: 'x' })
+    expect(buildDataItem({ ...row, dataReference: 'Jones 2021' })).toEqual({ ...PEAK, data_reference: 'Jones 2021' })
+  })
+
+  it('keeps the data_reference of an item that has a source too', () => {
+    const row = readDataItem({ ...PEAK, source: 'old', data_reference: 'Smith 2020' })
+    expect(row.dataReference).toBe('Smith 2020')
+    expect(buildDataItem({ ...row, comment: 'x' })).toEqual({ ...PEAK, data_reference: 'Smith 2020', comment: 'x' })
   })
 
   it("doesn't offer the value of a frequency, or of a series read from files", () => {

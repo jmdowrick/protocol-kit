@@ -110,7 +110,7 @@ describe("DataItemsSection, CUFLynx's preset", () => {
     expect(labels.slice(0, 6)).toEqual(['operands', 'trace label', 'unit', 'weight', 'cost_type', 'plot_type'])
     expect(rows()[1].findAll('.od-operand-name').map((name) => name.text())).toEqual(['t', 'V'])
     expect(rows()[1].find('[aria-label="spike_min_thresh"]').exists()).toBe(true)
-    expect(rows()[1].find('[aria-label="source"]').exists()).toBe(true)
+    expect(rows()[1].find('[aria-label="data_reference"]').exists()).toBe(true)
     await rows()[1].find('[aria-label="details"]').trigger('click')
     expect(rows()[1].find('.od-detail').exists()).toBe(false)
   })

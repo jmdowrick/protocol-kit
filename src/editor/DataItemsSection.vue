@@ -126,10 +126,10 @@
               <span v-if="!isEditable" class="od-text">{{ row.weight }}</span>
               <input v-else type="number" step="any" :value="row.weight" aria-label="weight" @change="(event) => edit(row, { weight: readNumber(event.target.value) })" />
             </label>
-            <label v-else-if="column.key === 'source' || column.key === 'comment'" class="od-wide">
-              {{ column.key === 'source' ? 'source — where this data came from (e.g. paper / dataset / DOI)' : 'comment' }}
+            <label v-else-if="column.key === 'dataReference' || column.key === 'comment'" class="od-wide">
+              {{ column.key === 'dataReference' ? 'data_reference — where this data came from (a citation, DOI or dataset)' : 'comment' }}
               <span v-if="!isEditable" class="od-text">{{ row[column.key] || '—' }}</span>
-              <textarea v-else rows="2" :value="row[column.key]" :aria-label="column.key" @change="(event) => edit(row, { [column.key]: event.target.value })"></textarea>
+              <textarea v-else rows="2" :value="row[column.key]" :aria-label="column.label" @change="(event) => edit(row, { [column.key]: event.target.value })"></textarea>
             </label>
             <label v-else>
               {{ column.label }}
