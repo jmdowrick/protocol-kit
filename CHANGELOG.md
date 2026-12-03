@@ -1,13 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.6.1 (2026-12-04)
+
+A host that reads data-item rows (`listDataItems`, `createDataItem`) reads `dataReference` where it read `source`.
 
 - Data items and prediction items take `data_reference`, where the datum comes from (a citation, DOI or dataset), as
   circulatory_autogen #618 does: text, default none. An item's `source`, which it replaced, is read as its
   `data_reference` (an item with both keeps its `data_reference`), with CA's warning to rename the key
   (`readSourceAsDataReference`, `findSourceKeys`; a data item's warning is its own, in `itemWarnings`). A `source` dict
   of files is refused, as CA refuses it. The prediction info has the items' `data_references`, as CA's does.
-- The data items' `source` column is `dataReference`, labelled data_reference, and writes `data_reference`, removing the
+- The data-item row field and the data items' column `source` are `dataReference`, labelled data_reference, and writes `data_reference`, removing the
   item's `source`; a host's column list naming `source` gets it. Editing a prediction item writes its `source` as
   `data_reference` too.
 
