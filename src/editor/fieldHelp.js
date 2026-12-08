@@ -29,7 +29,7 @@ export const SECTION_HELP = {
 
 // A data item's fields, by their column key (DATA_ITEM_COLUMNS).
 export const DATA_ITEM_HELP = {
-  name: 'variable_name: what the item is called. Unique across data and prediction items.',
+  name: 'data_item_name: what the item is called. Unique across data and prediction items.',
   value: 'The measured value.',
   std: 'The standard deviation of the measurement: how far from the value the model may be. A smaller std makes the item count for more.',
   operation: 'How the model output becomes one number to compare with the value, such as its max or mean over the sub-experiment. (none) compares the variable as it is.',
@@ -54,7 +54,7 @@ export const PREDICTION_ITEM_HELP = {
   experiment: 'experiment_idx: the experiment to record it in, counting from 0.',
   subexperiment: 'subexperiment_idx: the sub-experiment to record it over, counting from 0. (last) is the experiment’s last.',
   operation: "(none) records the variable's whole trace. An operation makes it one number over the sub-experiment, such as its peak, to plot across experiments.",
-  name: 'variable_name: what the item is called. Left empty, it is named after its variable.',
+  name: 'data_item_name: what the item is called. Left empty, it is named after its variable.',
   itemName: 'item_name_for_plotting: a group name. Items sharing it are plotted together, and prediction plots name groups by it.',
   operationKwargs: 'Settings for the operation, such as the window it looks in.',
 }
