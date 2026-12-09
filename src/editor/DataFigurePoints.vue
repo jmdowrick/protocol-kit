@@ -137,7 +137,7 @@
           </label>
           <label class="od-check">
             <input type="checkbox" v-model="importing.shift" aria-label="shift to start at 0" />
-            start the trace at the sub-experiment's start
+            start it at the sub-experiment's start
           </label>
         </div>
         <p v-if="resampled.problem" class="od-error"><i class="pi pi-times-circle" aria-hidden="true"></i> {{ resampled.problem }}</p>
@@ -155,7 +155,7 @@
 <script setup>
 /**
  * A figure's points, under its details: a table of each point's place, value, std and name, and an import from a CSV
- * (a file, or pasted) that puts each row where a protocol input is its x, shown before it is applied. A series' trace
+ * (a file, or pasted) that puts each row where a protocol input is its x, shown before it is applied. A time series
  * is imported as its samples instead, resampled to obs_dt.
  */
 import { computed, ref } from 'vue'
@@ -255,7 +255,7 @@ const removePoint = (position) => emitPoints(props.figure.points.filter((_, at) 
 function describeSeries() {
   const point = props.figure.points[0]
   const count = Array.isArray(point.value) ? point.value.length : 0
-  if (!count) return 'No samples yet: import a trace of t, value[, std].'
+  if (!count) return 'No samples yet: import a time series of t, value[, std].'
   const std = Array.isArray(point.std) ? 'a std per sample' : `std ${point.std ?? '—'}`
   return `${count} samples every ${point.obsDt ?? '—'} s from the start of the sub-experiment, ${std}.`
 }
@@ -295,7 +295,7 @@ const startPaste = () => beginImport('', true)
 function readText(text) {
   const wasEmpty = !importing.value.text.trim()
   importing.value.text = text
-  // The first paste of a trace sets obs_dt from its own steps.
+  // The first paste of a time series sets obs_dt from its own steps.
   if (wasEmpty && props.figure.kind === 'series' && !props.figure.points[0].obsDt) importing.value.obsDt = findMedianStep(parseFigureCsv(text).rows.map((row) => row.x)) ?? importing.value.obsDt
 }
 

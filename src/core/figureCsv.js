@@ -153,10 +153,10 @@ function interpolate(times, values, time) {
 export function resampleSeries(rows, obsDt, { shift = false } = {}) {
   const fail = (problem) => ({ value: [], std: null, obsDt, problem })
   if (!(obsDt > 0)) return fail('obs_dt must be above 0.')
-  if (rows.length < 2) return fail('A trace needs two rows at least.')
+  if (rows.length < 2) return fail('A time series needs two rows at least.')
   if (rows.some((row, index) => index > 0 && !(row.x > rows[index - 1].x))) return fail('The times must only increase.')
   const start = rows[0].x
-  if (!shift && Math.abs(start) > obsDt / 2) return fail(`The trace starts at ${start}, not at the start of the sub-experiment: shift it to start there, or give times from that start.`)
+  if (!shift && Math.abs(start) > obsDt / 2) return fail(`The time series starts at ${start}, not at the start of the sub-experiment: shift it to start there, or give times from that start.`)
   const times = rows.map((row) => row.x - (shift ? start : 0))
   const end = times.at(-1)
   const count = Math.floor(end / obsDt + 1e-9) + 1

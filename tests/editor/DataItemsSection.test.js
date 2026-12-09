@@ -304,9 +304,9 @@ describe('DataItemsSection, figures', () => {
     ])
   })
 
-  it('adds a trace and resamples a pasted one onto obs_dt', async () => {
+  it('adds a time series and resamples a pasted one onto obs_dt', async () => {
     mountSection(IV)
-    await wrapper.findAll('button').find((button) => button.text() === 'Add trace').trigger('click')
+    await wrapper.findAll('button').find((button) => button.text() === 'Add time series').trigger('click')
     expect(lastDocument().data_items[3]).toMatchObject({ data_type: 'series', value: [], plot_type: 'series' })
     await wrapper.setProps({ document: lastDocument() })
     const trace = rows()[2]

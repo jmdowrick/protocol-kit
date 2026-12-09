@@ -177,7 +177,7 @@
     </ul>
     <div v-if="isEditable" class="od-add-row">
       <Button label="Add data item" icon="pi pi-plus" size="small" text @click="add" />
-      <Button label="Add trace" icon="pi pi-chart-line" size="small" text v-tooltip.top="FIGURE_HELP.seriesCsv" @click="addTrace" />
+      <Button label="Add time series" icon="pi pi-chart-line" size="small" text v-tooltip.top="FIGURE_HELP.seriesCsv" @click="addTimeSeries" />
     </div>
     <p v-if="preservedCount" class="od-note" data-testid="od-preserved">
       {{ preservedCount }} non-editable item(s) (frequency / custom operation / series read from files) will be preserved unchanged.
@@ -421,8 +421,8 @@ function add() {
   emit('select', index)
 }
 
-/** Adds a series, whose trace a CSV then gives, and opens it. */
-function addTrace() {
+/** Adds a time series (a series item), whose samples a CSV then gives, and opens it. */
+function addTimeSeries() {
   const index = items.value.length
   emitDocument(addDataItem(props.document, { ...createDataItem(), dataType: 'series', operation: '', plotType: 'series', value: [], std: 1, obsDt: null }))
   expanded.value = new Set([...expanded.value, index])
