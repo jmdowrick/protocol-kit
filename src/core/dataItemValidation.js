@@ -155,6 +155,25 @@ function defaultItemName(traceName, operation) {
 }
 
 /**
+ * Names the group a data item is plotted in, as CA does: its item_name_for_plotting, else its trace's name and its
+ * operation. Items sharing it are one figure.
+ *
+ * @param {Object} item - A data item, as obs_data has it.
+ * @returns {string}
+ */
+export function nameDataItemForPlotting(item) {
+  let entry
+  try {
+    entry = migrateLegacyKeys(isMapping(item) ? item : {}, 0)
+  } catch {
+    entry = { ...item }
+  }
+  if (!isMissing(entry.item_name_for_plotting)) return formatCell(entry.item_name_for_plotting)
+  const traceName = isMissing(entry.trace_name_for_plotting) ? defaultTraceName(entry) : entry.trace_name_for_plotting
+  return defaultItemName(traceName, entry.operation)
+}
+
+/**
  * Brings a data item's legacy keys up to date, as CA's migrate_legacy_obs_item_keys does for data_items.
  *
  * @param {Object} item
