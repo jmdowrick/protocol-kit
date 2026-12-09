@@ -238,6 +238,9 @@ export function setFigureReference(document, figure, { kwarg, operation, operand
           experiment,
           subexperiment,
           plotType: '',
+          // CA labels every item's plots by its trace name, its operand by default, and refuses one of more than one
+          // underscore: a reference's own name, of none, keeps it from stopping a calibration's figures.
+          traceName: `${kwarg.replace(/_/g, ' ')} reference`,
           itemName: groupName,
           comment: `The reference ${figure.name} divides by (${kwarg}): not scored, as its weight is 0.`,
           original: null,

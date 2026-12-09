@@ -193,8 +193,8 @@ export function findPlotLabelProblem(item) {
   const label = traceName || nameDataItemForPlotting(entry)
   if ((label.match(/_/g) ?? []).length <= 1) return null
   return isGiven
-    ? `Its trace label ${formatPythonRepr(label)} has more than one underscore, so circulatory_autogen can't label its plots, and leaves a calibration's figures unwritten: use one underscore at most.`
-    : `circulatory_autogen labels its plots ${formatPythonRepr(label)}, which has more than one underscore, so it can't, and leaves a calibration's figures unwritten: give it a trace label with one underscore at most.`
+    ? `Its trace label ${formatPythonRepr(label)} has more than one underscore, so circulatory_autogen can't label its plots, and leaves a calibration's figures unwritten: change it (in its details) to one underscore at most.`
+    : `circulatory_autogen labels its plots ${formatPythonRepr(label)}, which has more than one underscore, so it can't, and leaves a calibration's figures unwritten: set its trace label (in its details) with one underscore at most.`
 }
 
 /**

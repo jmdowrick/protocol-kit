@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 import { countItemsInNoFigure, listDataFigures, removeDataFigure, setFigurePoints, setFigureReference, updateDataFigure } from '../../src/core/dataFigures.js'
 import { DATA_ITEM_VOCABULARY } from '../../src/core/dataItemVocabulary.js'
-import { validateDataItems } from '../../src/core/dataItemValidation.js'
+import { findPlotLabelProblem, validateDataItems } from '../../src/core/dataItemValidation.js'
 
 const RESOURCES = join(__dirname, '../resources')
 const readFixture = (fileName) => JSON.parse(readFileSync(join(RESOURCES, fileName), 'utf8'))
@@ -131,7 +131,9 @@ describe('setFigureReference', () => {
     const [, figure] = listDataFigures(RATIOS, { ...DATA_ITEM_VOCABULARY, operations: [...DATA_ITEM_VOCABULARY.operations, { name: 'mean_over_reference', operands: ['x'], kwargs: [], acceptsAny: false }] })
     const edited = setFigureReference(RATIOS, figure, { kwarg: 'reference', operation: 'mean', operand: 'i_Na/i_Na', subexperiment: 0 })
     expect(edited.data_items.map((item) => item.data_item_name)).toEqual(['V_peak', 'I_rel_ref', 'I_rel_e1s2', 'I_rel_e1s3'])
-    expect(edited.data_items[1]).toMatchObject({ operation: 'mean', operands: ['i_Na/i_Na'], weight: 0, value: 1, std: 1, experiment_idx: 0, subexperiment_idx: 0, item_name_for_plotting: 'i_Na/i_Na (mean_over_reference) reference' })
+    // Labelled apart from its operand, whose underscores CA can't plot.
+    expect(findPlotLabelProblem(edited.data_items[1])).toBeNull()
+    expect(edited.data_items[1]).toMatchObject({ operation: 'mean', operands: ['i_Na/i_Na'], weight: 0, value: 1, std: 1, trace_name_for_plotting: 'reference reference', experiment_idx: 0, subexperiment_idx: 0, item_name_for_plotting: 'i_Na/i_Na (mean_over_reference) reference' })
     expect(edited.data_items.slice(2).map((item) => item.operation_kwargs)).toEqual([{ reference: 'I_rel_ref' }, { reference: 'I_rel_ref' }])
     // Made again, it uses the one there.
     const [, again] = listDataFigures(edited, { ...DATA_ITEM_VOCABULARY, operations: [...DATA_ITEM_VOCABULARY.operations, { name: 'mean_over_reference', operands: ['x'], kwargs: [], acceptsAny: false }] })
