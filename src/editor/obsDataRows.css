@@ -270,3 +270,16 @@
 .od-operation-help code {
   color: var(--p-text-color, currentColor);
 }
+
+/* A figure of several points: what they share, set on each. */
+.od-figure-note {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--p-text-muted-color, #64748b);
+}
+
+.od-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}

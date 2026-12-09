@@ -46,6 +46,16 @@ export const DATA_ITEM_HELP = {
   comment: 'A note about the item. Not used in a run.',
 }
 
+// A figure of data items: the points read from one plot, which CA draws together (those sharing an
+// item_name_for_plotting). Each point is a data item of its own in obs_data.
+export const FIGURE_HELP = {
+  figure: 'The data items read from one figure, which CA plots together: those sharing an item_name_for_plotting. What they share is edited once here; each point is still its own data item in obs_data.',
+  points: "Each point's place (experiment and sub-experiment), value and std. Each is a data item of its own in obs_data, named for its place unless you name it.",
+  csv: 'A CSV of x, value and optionally std, a row per point, with or without a header: x is the value of a protocol input, such as the step voltage, and each row goes where that input is nearest to it.',
+  seriesCsv: "A CSV of t, value and optionally std, with t from the start of the sub-experiment: it is resampled to even steps of obs_dt, as CA compares sample k with the model at k·obs_dt.",
+  input: "The protocol input (params_to_change) that the CSV's x is the value of. Each row goes in the experiment, and sub-experiment, where that input is nearest to x. Or put rows in experiments by their order.",
+}
+
 // A prediction item's fields, by their column key (PREDICTION_ITEM_COLUMNS).
 export const PREDICTION_ITEM_HELP = {
   variable: 'The model variable to record (operands), as component/variable.',

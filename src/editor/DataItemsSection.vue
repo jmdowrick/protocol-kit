@@ -9,7 +9,7 @@
       <li
         v-for="row in rows"
         :key="row.index"
-        :class="{ 'od-invalid': isInvalid(row), 'od-selected': row.index === selected, 'od-non-diff': isNonDifferentiable(row) }"
+        :class="{ 'od-invalid': isInvalid(row), 'od-selected': isSelected(row), 'od-non-diff': isNonDifferentiable(row), 'od-many': !isOnePoint(row) }"
         data-testid="od-data-row"
       >
         <div class="od-main" @click="select(row)">
@@ -23,7 +23,18 @@
                 >{{ cellText(row, column.key) }}</span
               >
             </template>
-            <input v-else-if="column.key === 'name'" type="text" :value="row.name" aria-label="name" @change="(event) => edit(row, { name: event.target.value })" />
+            <input
+              v-else-if="column.key === 'name'"
+              type="text"
+              :value="isOnePoint(row) ? row.name : row.figure.name"
+              aria-label="name"
+              v-tooltip.top="isOnePoint(row) ? null : FIGURE_HELP.figure"
+              @click.stop
+              @change="(event) => editName(row, event.target.value)"
+            />
+            <span v-else-if="!isPointRow(row) && ['value', 'std', 'experiment', 'subexperiment'].includes(column.key)" class="od-cell od-muted" :title="cellText(row, column.key)">{{
+              cellText(row, column.key)
+            }}</span>
             <input
               v-else-if="column.key === 'value' || column.key === 'std'"
               type="number"
@@ -75,6 +86,9 @@
 
         <div v-if="expanded.has(row.index)" :id="detailId(row)" class="od-detail">
           <p v-if="row.operation" class="od-wide od-operation-help" data-testid="od-operation-help"><code>{{ row.operation }}</code> {{ describeOperation(row.operation) }}</p>
+          <p v-if="!isOnePoint(row)" class="od-wide od-figure-note" data-testid="od-figure-note">
+            {{ row.figure.points.length }} points from one figure. What they share is set on every point here<template v-if="row.figure.mixed.length">; they differ in {{ row.figure.mixed.join(', ') }}, shown as the first point's</template>.
+          </p>
           <template v-for="column in detailColumns" :key="column.key">
             <div v-if="column.key === 'operands'" class="od-field">
               <span class="od-has-help" v-tooltip.top="DATA_ITEM_HELP.operands">operands</span>
@@ -148,13 +162,25 @@
               <input v-else type="text" :value="row[column.key]" :aria-label="column.label" @change="(event) => edit(row, { [column.key]: event.target.value })" />
             </label>
           </template>
+          <DataFigurePoints
+            :document="document"
+            :figure="row.figure"
+            :is-editable="isEditable"
+            :problems="pointProblems"
+            :selected="selected"
+            @select="(index) => emit('select', index)"
+            @update:document="emitDocument"
+          />
         </div>
       </li>
       <li v-if="!rows.length" class="od-empty">{{ isEditable ? 'No editable data_items. Add one below.' : 'No data_items.' }}</li>
     </ul>
-    <Button v-if="isEditable" label="Add data item" icon="pi pi-plus" size="small" text @click="add" />
+    <div v-if="isEditable" class="od-add-row">
+      <Button label="Add data item" icon="pi pi-plus" size="small" text @click="add" />
+      <Button label="Add trace" icon="pi pi-chart-line" size="small" text v-tooltip.top="FIGURE_HELP.seriesCsv" @click="addTrace" />
+    </div>
     <p v-if="preservedCount" class="od-note" data-testid="od-preserved">
-      {{ preservedCount }} non-editable item(s) (series / frequency / custom operation) will be preserved unchanged.
+      {{ preservedCount }} non-editable item(s) (frequency / custom operation / series read from files) will be preserved unchanged.
     </p>
   </section>
 </template>
@@ -171,15 +197,17 @@ import { computed, ref, useId } from 'vue'
 import Button from 'primevue/button'
 import Tooltip from 'primevue/tooltip'
 
+import DataFigurePoints from './DataFigurePoints.vue'
 import KwargField from './KwargField.vue'
 import SectionHeading from './SectionHeading.vue'
 import VariableCell from './VariableCell.vue'
 import VariableName from './VariableName.vue'
-import { DATA_ITEM_HELP, describeOperation } from './fieldHelp.js'
+import { DATA_ITEM_HELP, FIGURE_HELP, describeOperation } from './fieldHelp.js'
 import { labelExperiment, labelSubexperiment } from './itemPlaces.js'
 import { DATA_ITEM_COLUMNS, isReadOnlyPreset, resolveDataItemColumns } from './dataItemColumns.js'
 import './obsDataRows.css'
-import { addDataItem, createDataItem, isRowDataItem, listDataItems, removeDataItem, updateDataItem } from '../core/dataItems.js'
+import { countItemsInNoFigure, listDataFigures, removeDataFigure, updateDataFigure } from '../core/dataFigures.js'
+import { addDataItem, createDataItem, listDataItems, updateDataItem } from '../core/dataItems.js'
 import { validateDataItems } from '../core/dataItemValidation.js'
 import { DATA_ITEM_COST_TYPES, DATA_ITEM_VOCABULARY } from '../core/dataItemVocabulary.js'
 import { findFreeItemName } from '../core/predictionItems.js'
@@ -220,8 +248,20 @@ const operationNames = computed(() => props.vocabulary.operations.map(({ name })
 // The time, which an operation such as a period takes, and the model's variables.
 const variablesWithTime = computed(() => [{ name: 'time', kind: 'variable' }, ...props.variables])
 
-const rows = computed(() => items.value.filter((row) => isRowDataItem(row, props.vocabulary)))
-const preservedCount = computed(() => items.value.length - rows.value.length)
+// A row per figure: its first point's, with what the points share, keyed by that point's place.
+const rows = computed(() => listDataFigures(props.document, props.vocabulary).map((figure) => ({ ...figure.points[0], ...figure.shared, index: figure.key, figure })))
+const preservedCount = computed(() => countItemsInNoFigure(props.document, props.vocabulary))
+
+/**
+ * Whether a row is one item: a figure of one point, or a series.
+ *
+ * @param {Object} row
+ * @returns {boolean}
+ */
+const isOnePoint = (row) => row.figure.points.length === 1
+// Whether a row holds one constant's own value, std and place.
+const isPointRow = (row) => isOnePoint(row) && row.figure.kind === 'points'
+const isSelected = (row) => props.selected != null && row.figure.points.some((point) => point.index === props.selected)
 // Checked read-only too, as CA refuses the file all the same.
 const checked = computed(() => validateDataItems(props.document, { vocabulary: props.vocabulary }))
 
@@ -239,7 +279,20 @@ const describeItemMessage = (message) => message.replace(/^data_items\[\d+\] \('
  * @param {Object} row
  * @returns {string[]}
  */
-const problemsOf = (row) => (checked.value.itemErrors[row.index] ?? []).map(describeItemMessage)
+const pointProblems = (index) => (checked.value.itemErrors[index] ?? []).map(describeItemMessage)
+
+/**
+ * Lists a row's errors: its item's, or for a figure of several points, how many of them have errors while its points
+ * are out of sight (they say so in its table).
+ *
+ * @param {Object} row
+ * @returns {string[]}
+ */
+function problemsOf(row) {
+  if (isOnePoint(row)) return pointProblems(row.index)
+  const count = row.figure.points.filter((point) => pointProblems(point.index).length).length
+  return count && !expanded.value.has(row.index) ? [`${count} of its ${row.figure.points.length} points ${count === 1 ? 'has errors' : 'have errors'}: open it to see them.`] : []
+}
 
 /**
  * Whether a row is one CA would refuse, as CUFLynx's rowInvalid says: a value and a std above 0 that are numbers, and
@@ -250,7 +303,9 @@ const problemsOf = (row) => (checked.value.itemErrors[row.index] ?? []).map(desc
  */
 function isInvalid(row) {
   const hasInputs = row.operands.some(Boolean) || (!!row.operation && Object.keys(row.operationKwargs).length > 0)
-  return !Number.isFinite(row.value) || !Number.isFinite(row.std) || !(row.std > 0) || !hasInputs || problemsOf(row).length > 0
+  if (!hasInputs) return true
+  if (row.figure.kind === 'series') return !row.value.length || pointProblems(row.index).length > 0
+  return row.figure.points.some((point) => !Number.isFinite(point.value) || !Number.isFinite(point.std) || !(point.std > 0) || pointProblems(point.index).length > 0)
 }
 
 const operationSpec = (row) => props.vocabulary.operations.find(({ name }) => name === row.operation) ?? null
@@ -273,9 +328,33 @@ const isNonDifferentiable = (row) => isNonDifferentiableOperation(row.operation)
  */
 function cellText(row, key) {
   if (key === 'operation') return row.operation || '(none)'
+  if (key === 'name' && !isOnePoint(row)) return row.figure.name
+  if (!isPointRow(row) && ['value', 'std', 'experiment', 'subexperiment'].includes(key)) return describeFigureCell(row, key)
   if (key === 'experiment' && row.experiment != null) return labelExperiment(props.document, row.experiment)
   if (key === 'subexperiment' && row.subexperiment != null) return labelSubexperiment(props.document, row.experiment ?? 0, row.subexperiment)
   return row[key] == null || row[key] === '' ? '—' : String(row[key])
+}
+
+/**
+ * Sums up a figure's points in a cell: their count, and the places they are in; or a series' samples.
+ *
+ * @param {Object} row
+ * @param {'value'|'std'|'experiment'|'subexperiment'} key
+ * @returns {string}
+ */
+function describeFigureCell(row, key) {
+  const { points, kind } = row.figure
+  if (kind === 'series') {
+    if (key === 'value') return `${row.value.length} samples`
+    if (key === 'std') return Array.isArray(row.std) ? 'per sample' : String(row.std ?? '—')
+    return key === 'experiment' ? labelExperiment(props.document, row.experiment) : labelSubexperiment(props.document, row.experiment, row.subexperiment)
+  }
+  if (key === 'value') return `${points.length} points`
+  if (key === 'std') return ''
+  const experiments = [...new Set(points.map((point) => point.experiment))]
+  if (key === 'experiment') return experiments.length === 1 ? labelExperiment(props.document, experiments[0]) : `${experiments.length} experiments`
+  const subs = [...new Set(points.map((point) => point.subexperiment))]
+  return subs.length === 1 ? (experiments.length === 1 ? labelSubexperiment(props.document, experiments[0], subs[0]) : `sub ${subs[0] + 1}`) : `${subs.length} subs`
 }
 
 /**
@@ -295,7 +374,15 @@ const emitDocument = (document) => emit('update:document', document)
  * @param {Object} row
  * @param {Object} change - Any of a row's fields.
  */
-const edit = (row, change) => emitDocument(updateDataItem(props.document, row.index, change))
+const edit = (row, change) => emitDocument(isOnePoint(row) ? updateDataItem(props.document, row.index, change) : updateDataFigure(props.document, row.figure, change))
+
+/**
+ * Renames a row: its item, or a figure of several points, which names it on each (item_name_for_plotting).
+ *
+ * @param {Object} row
+ * @param {string} name
+ */
+const editName = (row, name) => (isOnePoint(row) ? edit(row, { name }) : edit(row, { itemName: name }))
 
 // The items whose details are open, by place.
 const expanded = ref(new Set())
@@ -334,18 +421,28 @@ function add() {
   emit('select', index)
 }
 
+/** Adds a series, whose trace a CSV then gives, and opens it. */
+function addTrace() {
+  const index = items.value.length
+  emitDocument(addDataItem(props.document, { ...createDataItem(), dataType: 'series', operation: '', plotType: 'series', value: [], std: 1, obsDt: null }))
+  expanded.value = new Set([...expanded.value, index])
+  emit('select', index)
+}
+
 /**
- * Removes an item; the details open after it stay open, and the item selected stays selected.
+ * Removes a row's items, all of a figure's points; the details open after them stay open, and the item selected stays
+ * selected.
  *
  * @param {Object} row
  */
 function remove(row) {
-  const shift = (index) => (index > row.index ? index - 1 : index)
-  expanded.value = new Set([...expanded.value].filter((index) => index !== row.index).map(shift))
-  addedSlots.value = new Map([...addedSlots.value].filter(([index]) => index !== row.index).map(([index, count]) => [shift(index), count]))
-  emitDocument(removeDataItem(props.document, row.index))
-  if (props.selected === row.index) emit('select', null)
-  else if (props.selected != null && props.selected > row.index) emit('select', props.selected - 1)
+  const removed = row.figure.points.map((point) => point.index)
+  const shift = (index) => index - removed.filter((place) => place < index).length
+  expanded.value = new Set([...expanded.value].filter((index) => !removed.includes(index)).map(shift))
+  addedSlots.value = new Map([...addedSlots.value].filter(([index]) => !removed.includes(index)).map(([index, count]) => [shift(index), count]))
+  emitDocument(removeDataFigure(props.document, row.figure))
+  if (removed.includes(props.selected)) emit('select', null)
+  else if (props.selected != null && shift(props.selected) !== props.selected) emit('select', shift(props.selected))
 }
 
 // The experiments, or the one of a document with no protocol, and the item's own when it is out of range.
@@ -396,7 +493,7 @@ function changeOperand(row, position, name) {
   const operands = operandSlots(row)
   operands[position] = name
   const change = { operands }
-  if (!row.name && position === 0 && name) change.name = findFreeItemName(props.document, name)
+  if (isOnePoint(row) && !row.name && position === 0 && name) change.name = findFreeItemName(props.document, name)
   edit(row, change)
 }
 
@@ -458,7 +555,7 @@ function setKwarg(row, group, name, value) {
  * @param {Object} row
  * @returns {string[]}
  */
-const referenceNames = (row) => items.value.filter((item) => item.index !== row.index && item.name).map((item) => item.name)
+const referenceNames = (row) => items.value.filter((item) => !row.figure.points.some((point) => point.index === item.index) && item.name).map((item) => item.name)
 
 /**
  * Finds a cost func, among the host's or CA's own.

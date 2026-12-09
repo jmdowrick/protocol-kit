@@ -116,8 +116,9 @@ function findNameStem(figure) {
 /**
  * Sets a figure's points: those given with an `index` change that item, those without one become items after the
  * figure's last, copying its first point's item but for its own keys, and the figure's items not given are removed.
- * A new point left unnamed is named from the figure's stem and its place, `<stem>_e<experiment>` (and `s<sub>` when
- * the points are in several sub-experiments of an experiment), apart from every other item.
+ * A new point left unnamed, or a point given a `name` of null, is named from the figure's stem and its place,
+ * `<stem>_e<experiment>` (and `s<sub>` when the points are in several sub-experiments of an experiment), apart from
+ * every other item.
  *
  * @param {Object|Array} document
  * @param {Object} figure - From listDataFigures, with a point at least.
@@ -136,7 +137,7 @@ export function setFigurePoints(document, figure, points) {
   /**
    * Names a new point apart from every other item.
    *
-   * @param {Object} point
+   * @param {{name?: string, experiment: number, subexperiment: number}} point
    * @returns {string}
    */
   function nameNewPoint(point) {
@@ -150,7 +151,9 @@ export function setFigurePoints(document, figure, points) {
   return editDataItems(document, (items) => {
     for (const point of points) {
       if (point.index == null || !isMapping(items[point.index])) continue
-      const { name, experiment, subexperiment, value, std } = point
+      const { experiment, subexperiment, value, std } = point
+      if (point.name === null) taken.delete(readDataItem(items[point.index]).name)
+      const name = point.name === null ? nameNewPoint({ experiment, subexperiment }) : point.name
       items[point.index] = buildDataItem({ ...readDataItem(items[point.index]), ...(name ? { name } : {}), experiment, subexperiment, value, std, original: items[point.index] })
     }
     const added = points
