@@ -20,15 +20,22 @@
         <div class="od-csv-options">
           <label>
             <span class="od-has-help" v-tooltip.top="FIGURE_HELP.input">x is</span>
-            <select v-model="importing.input" aria-label="x is">
+            <select :value="importing.input" aria-label="x is" @change="(event) => changeInput(event.target.value)">
               <option v-for="key in inputs" :key="key" :value="key">{{ key }}</option>
-              <option :value="BY_ORDER">(row order: experiment 1, 2, …)</option>
+              <option :value="BY_ORDER">(none: place rows in order)</option>
+            </select>
+          </label>
+          <label v-if="importing.input === BY_ORDER">
+            in experiment
+            <select :value="importing.experiment" aria-label="in experiment" @change="(event) => placeByOrder({ experiment: readChoice(event.target.value) })">
+              <option value="any">each in turn</option>
+              <option v-for="(_, experiment) in simTimes" :key="experiment" :value="experiment">{{ labelExperiment(document, experiment) }}</option>
             </select>
           </label>
           <label>
             in sub-experiment
-            <select v-model="importing.sub" aria-label="in sub-experiment">
-              <option v-if="importing.input !== BY_ORDER" value="any">any</option>
+            <select :value="importing.sub" aria-label="in sub-experiment" @change="(event) => placeByOrder({ sub: readChoice(event.target.value) })">
+              <option value="any">{{ importing.input === BY_ORDER ? 'each in turn' : 'any' }}</option>
               <option v-for="sub in maxSubs" :key="sub - 1" :value="sub - 1">{{ sub }}</option>
             </select>
           </label>
@@ -99,14 +106,14 @@
  * std]` resampled to obs_dt. It emits what was read for its host to write: `{placed, std, mode}` for points, `{value,
  * std, obsDt}` for a time series.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import Button from 'primevue/button'
 import Tooltip from 'primevue/tooltip'
 
 import { FIGURE_HELP } from './fieldHelp.js'
 import { labelExperiment } from './itemPlaces.js'
-import { findMedianStep, listProtocolInputs, matchRowsToInput, parseFigureCsv, resampleSeries } from '../core/figureCsv.js'
+import { chooseOrderedPlaces, findMedianStep, listOrderedPlaces, listProtocolInputs, matchRowsToInput, parseFigureCsv, resampleSeries } from '../core/figureCsv.js'
 import { isMapping } from '../core/protocolShapes.js'
 
 // The x choice that puts rows in experiments by their order rather than by an input.
@@ -153,6 +160,9 @@ function beginImport(text, isPasting, fileName = '') {
     fileName,
     input: inputs.value[0] ?? BY_ORDER,
     sub,
+    experiment: 'any',
+    // Whether row order's places follow the rows, until the user picks them.
+    isPlacedByDefault: true,
     std: typeof std === 'number' && std > 0 ? std : 1,
     mode: 'replace',
     obsDt: obsDt ?? findMedianStep(parseFigureCsv(text).rows.map((row) => row.x)) ?? 0.1,
@@ -185,16 +195,53 @@ async function readFile(event) {
 
 const parsed = computed(() => (importing.value ? parseFigureCsv(importing.value.text) : { rows: [], hasStd: false, problem: null }))
 
+/**
+ * Reads a place choice: 'any', or an index.
+ *
+ * @param {string} value
+ * @returns {number|'any'}
+ */
+const readChoice = (value) => (value === 'any' ? 'any' : Number(value))
+
+/**
+ * Picks where rows go by their order, which they then keep.
+ *
+ * @param {{experiment?: number|'any', sub?: number|'any'}} choice
+ */
+function placeByOrder(choice) {
+  Object.assign(importing.value, choice, { isPlacedByDefault: false })
+}
+
+/**
+ * Picks the input x is, or none; with none, rows go in places enough for them.
+ *
+ * @param {string} input
+ */
+function changeInput(input) {
+  importing.value.input = input
+  if (input === BY_ORDER) Object.assign(importing.value, chooseOrderedPlaces(props.document, parsed.value.rows.length, numberOr(importing.value.sub)), { isPlacedByDefault: true })
+  else importing.value.experiment = 'any'
+}
+
+const numberOr = (sub) => (sub === 'any' ? 0 : sub)
+
+// Rows placed in order go where there is room for them all, until the user picks the places.
+watch(
+  () => parsed.value.rows.length,
+  (count) => {
+    if (importing.value?.input === BY_ORDER && importing.value.isPlacedByDefault) Object.assign(importing.value, chooseOrderedPlaces(props.document, count, numberOr(props.defaults.sub ?? 0)))
+  },
+  { immediate: true }
+)
+
 // Each row and the place it goes in, or why it goes in none.
 const preview = computed(() => {
   if (!importing.value || props.kind !== 'points') return []
   const { input, sub } = importing.value
   if (input === BY_ORDER) {
-    return parsed.value.rows.map((row, experiment) => ({
-      row,
-      place: experiment < Math.max(1, simTimes.value.length) ? { experiment, subexperiment: sub === 'any' ? 0 : sub } : null,
-      reason: 'more rows than experiments',
-    }))
+    const places = listOrderedPlaces(props.document, { experiment: importing.value.experiment, sub })
+    const reason = `no place left: these choices give ${places.length} place${places.length === 1 ? '' : 's'} for ${parsed.value.rows.length} rows`
+    return parsed.value.rows.map((row, position) => ({ row, place: places[position] ?? null, reason }))
   }
   const result = matchRowsToInput(props.document, parsed.value.rows, { key: input, sub })
   return parsed.value.rows.map((row) => {

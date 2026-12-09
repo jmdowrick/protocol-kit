@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { findMedianStep, listInputPlaces, listProtocolInputs, matchRowsToInput, parseFigureCsv, resampleSeries } from '../../src/core/figureCsv.js'
+import { chooseOrderedPlaces, findMedianStep, listInputPlaces, listOrderedPlaces, listProtocolInputs, matchRowsToInput, parseFigureCsv, resampleSeries } from '../../src/core/figureCsv.js'
 
 const DOCUMENT = {
   protocol_info: {
@@ -59,5 +59,22 @@ describe('resampleSeries', () => {
     const shifted = resampleSeries(rows, 0.1, { shift: true })
     expect(shifted.value.map((value) => Number(value.toFixed(6)))).toEqual([0, 1, 2])
     expect(shifted.std.map((value) => Number(value.toFixed(6)))).toEqual([0.1, 0.2, 0.3])
+  })
+})
+
+describe('listOrderedPlaces and chooseOrderedPlaces', () => {
+  const STEPS = { protocol_info: { pre_times: [0, 0], sim_times: [[1, 1, 1, 1], [1, 1]], params_to_change: {} } }
+
+  it('lists the places rows go in by order: every sub-experiment in turn, or one experiment, or one sub-experiment', () => {
+    expect(listOrderedPlaces(STEPS)).toHaveLength(6)
+    expect(listOrderedPlaces(STEPS, { experiment: 0 }).map((place) => place.subexperiment)).toEqual([0, 1, 2, 3])
+    expect(listOrderedPlaces(STEPS, { sub: 2 })).toEqual([{ experiment: 0, subexperiment: 2 }])
+    expect(listOrderedPlaces(null)).toEqual([{ experiment: 0, subexperiment: 0 }])
+  })
+
+  it('puts rows an experiment each when there are enough, else in the sub-experiments of one with enough, else in all', () => {
+    expect(chooseOrderedPlaces(STEPS, 2, 1)).toEqual({ experiment: 'any', sub: 1 })
+    expect(chooseOrderedPlaces(STEPS, 4, 1)).toEqual({ experiment: 0, sub: 'any' })
+    expect(chooseOrderedPlaces(STEPS, 5)).toEqual({ experiment: 'any', sub: 'any' })
   })
 })

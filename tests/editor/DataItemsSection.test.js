@@ -350,3 +350,17 @@ describe('DataItemsSection, data items from a CSV', () => {
     expect(wrapper.find('[data-testid="od-new-figure"]').exists()).toBe(false)
   })
 })
+
+describe('DataItemsSection, rows placed in order', () => {
+  it("puts rows in an experiment's sub-experiments when the protocol has no input to match and too few experiments", async () => {
+    const document = { protocol_info: { pre_times: [0], sim_times: [[1, 1, 1]], params_to_change: {} }, data_items: [{ ...PEAK, experiment_idx: 0 }] }
+    mountSection(document)
+    await rows()[0].find('[aria-label="details"]').trigger('click')
+    await rows()[0].findAll('button').find((button) => button.text() === 'Paste').trigger('click')
+    await rows()[0].find('[aria-label="pasted CSV"]').setValue('1,10\n2,20\n3,30')
+    const placed = () => rows()[0].findAll('[data-testid="od-csv-preview"] tbody tr').map((row) => row.findAll('td').at(-1).text())
+    expect(placed()).toEqual(['Experiment 1, sub 1', 'Experiment 1, sub 2', 'Experiment 1, sub 3'])
+    await rows()[0].find('[aria-label="in sub-experiment"]').setValue('0')
+    expect(placed().at(-1)).toBe('no place left: these choices give 1 place for 3 rows')
+  })
+})

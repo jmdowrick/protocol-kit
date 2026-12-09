@@ -61,6 +61,41 @@ export function listInputPlaces(document, key, sub) {
 }
 
 /**
+ * Lists the places rows go in by their order: each experiment's sub-experiments in turn, or only one experiment's, or
+ * only one sub-experiment of each.
+ *
+ * @param {Object|Array|null} document
+ * @param {{experiment?: number|'any', sub?: number|'any'}} [choice]
+ * @returns {Array<{experiment: number, subexperiment: number}>} One place, experiment 1's sub-experiment 1, for a
+ *   document with no protocol.
+ */
+export function listOrderedPlaces(document, { experiment = 'any', sub = 'any' } = {}) {
+  const simTimes = isMapping(document) && Array.isArray(document.protocol_info?.sim_times) ? document.protocol_info.sim_times : [[0]]
+  return simTimes.flatMap((subs, index) => {
+    if (experiment !== 'any' && index !== experiment) return []
+    const count = Array.isArray(subs) ? subs.length : 1
+    if (sub !== 'any') return sub < count ? [{ experiment: index, subexperiment: sub }] : []
+    return Array.from({ length: count }, (_, subexperiment) => ({ experiment: index, subexperiment }))
+  })
+}
+
+/**
+ * Chooses where rows go by their order, by default: an experiment each when there are enough, at the sub-experiment
+ * given; else the sub-experiments of the first experiment with enough; else every sub-experiment of every experiment.
+ *
+ * @param {Object|Array|null} document
+ * @param {number} rowCount
+ * @param {number} [sub] - The sub-experiment an experiment each takes.
+ * @returns {{experiment: number|'any', sub: number|'any'}}
+ */
+export function chooseOrderedPlaces(document, rowCount, sub = 0) {
+  if (listOrderedPlaces(document, { sub }).length >= rowCount) return { experiment: 'any', sub }
+  const simTimes = isMapping(document) && Array.isArray(document.protocol_info?.sim_times) ? document.protocol_info.sim_times : []
+  const experiment = simTimes.findIndex((subs) => Array.isArray(subs) && subs.length >= rowCount)
+  return experiment >= 0 ? { experiment, sub: 'any' } : { experiment: 'any', sub: 'any' }
+}
+
+/**
  * Puts each row of a figure's CSV in the place where an input is closest to its x. A digitised x is never exact, so a
  * row matches the nearest of the input's values when it is within half the gap to the next (or 5% of it, for an input
  * of one value); a row whose nearest value is in several places is ambiguous, and a place a row already took is not
