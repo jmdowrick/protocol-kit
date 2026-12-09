@@ -26,9 +26,18 @@
   the list, makes a whole set at once from the variable, operation and unit they share.
 - A series with its values in the file is a row too, no longer kept as it is: "Add time series" starts one, and a
   CSV of `t, value[, std]` gives its samples, resampled to obs_dt from the start of the sub-experiment.
+- A kwarg of no default (None) takes a number or another data item's name, whatever the operation's operands, as CA
+  resolves a name in any kwarg: a func that reduces its operand and divides by a reference item
+  (`f(x, denominator=None)`) is one data item a point. Such a kwarg's type is `number_or_data_item`.
+- "Make a reference…", in a group's details, adds the data item such a kwarg names, of weight 0 so it isn't scored, one
+  per experiment the points are in, before them, and sets the kwarg on every point (`setFigureReference`).
+- Points added to an item of no operands stay one group: CA names such an item's group from its own name, so the
+  points are given the group's `item_name_for_plotting`.
+- A row warns when circulatory_autogen can't label its plots, a trace name of more than one underscore, which leaves a
+  calibration's figures unwritten (`findPlotLabelProblem`; a warning of `validateDataItems`).
 - Core: `listDataFigures`, `updateDataFigure`, `setFigurePoints`, `removeDataFigure`, `countItemsInNoFigure`;
   `parseFigureCsv`, `matchRowsToInput`, `listInputPlaces`, `listOrderedPlaces`, `chooseOrderedPlaces`,
-  `findMedianStep`, `resampleSeries`; `nameDataItemForPlotting`, `editDataItems` and `readInputValue` are exported.
+  `findMedianStep`, `resampleSeries`, `setFigureReference`; `nameDataItemForPlotting`, `findPlotLabelProblem`, `editDataItems` and `readInputValue` are exported.
 
 ## 0.6.1 (2026-12-04)
 
