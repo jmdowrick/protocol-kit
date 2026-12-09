@@ -397,3 +397,20 @@ describe('DataItemsSection, a reference to divide by', () => {
     ])
   })
 })
+
+describe('DataItemsSection, a reference for one of several kwargs', () => {
+  it('names the kwarg in the button when there is one, else picks it in the form', async () => {
+    const vocabulary = readObsDataOptions({
+      operations: ['mean', 'ratio'],
+      operation_operands: { ratio: { names: ['x'], variadic: false } },
+      operation_kwargs_schema: { ratio: [{ name: 'numerator', default: null, type: 'string' }, { name: 'denominator', default: null, type: 'string' }] },
+    })
+    const item = { data_item_name: 'r', data_type: 'constant', unit: 'dimensionless', operands: ['i_Na/i_Na'], operation: 'ratio', value: 1, std: 1 }
+    mountSection({ protocol_info: { pre_times: [0], sim_times: [[1, 1]], params_to_change: {} }, data_items: [item] }, { vocabulary })
+    await rows()[0].find('[aria-label="details"]').trigger('click')
+    const button = rows()[0].findAll('button').find((entry) => entry.text().startsWith('Make a reference'))
+    expect(button.text()).toBe('Make a reference…')
+    await button.trigger('click')
+    expect(rows()[0].findAll('[aria-label="reference kwarg"] option').map((option) => option.text())).toEqual(['numerator', 'denominator'])
+  })
+})

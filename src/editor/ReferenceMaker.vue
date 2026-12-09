@@ -2,7 +2,7 @@
   <div class="od-wide od-reference" data-testid="od-reference">
     <Button
       v-if="!form"
-      :label="`Make a reference for ${kwargs.length === 1 ? kwargs[0].name : 'a kwarg'}…`"
+      :label="kwargs.length === 1 ? `Make a reference for ${kwargs[0].name}…` : 'Make a reference…'"
       icon="pi pi-link"
       text
       size="small"
@@ -12,7 +12,7 @@
     <div v-else class="od-reference-form">
       <div class="od-reference-fields">
         <label v-if="kwargs.length > 1">
-          kwarg
+          for
           <select v-model="form.kwarg" aria-label="reference kwarg">
             <option v-for="kwarg in kwargs" :key="kwarg.name" :value="kwarg.name">{{ kwarg.name }}</option>
           </select>
