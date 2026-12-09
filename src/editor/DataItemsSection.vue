@@ -79,6 +79,10 @@
           Operation “{{ row.operation }}” is not differentiable — automatic differentiation (AD) gradients are unavailable; gradient-based
           calibration/sensitivity falls back to finite differences.
         </p>
+        <p v-if="labelProblemOf(row)" class="od-warn" data-testid="od-label-warn">
+          <i class="pi pi-exclamation-triangle" aria-hidden="true"></i>
+          {{ labelProblemOf(row) }}
+        </p>
         <p v-for="message in problemsOf(row)" :key="message" class="od-error">
           <i class="pi pi-times-circle" aria-hidden="true"></i>
           {{ message }}
@@ -266,7 +270,7 @@ import { DATA_ITEM_COLUMNS, isReadOnlyPreset, resolveDataItemColumns } from './d
 import './obsDataRows.css'
 import { countItemsInNoFigure, listDataFigures, removeDataFigure, setFigurePoints, updateDataFigure } from '../core/dataFigures.js'
 import { addDataItem, createDataItem, listDataItems, updateDataItem } from '../core/dataItems.js'
-import { validateDataItems } from '../core/dataItemValidation.js'
+import { findPlotLabelProblem, validateDataItems } from '../core/dataItemValidation.js'
 import { DATA_ITEM_COST_TYPES, DATA_ITEM_VOCABULARY } from '../core/dataItemVocabulary.js'
 import { findFreeItemName } from '../core/predictionItems.js'
 import { isMapping } from '../core/protocolShapes.js'
@@ -337,6 +341,14 @@ const describeItemMessage = (message) => message.replace(/^data_items\[\d+\] \('
  * @param {Object} row
  * @returns {string[]}
  */
+/**
+ * Says why CA can't label a row's plots, from its first point that it can't.
+ *
+ * @param {Object} row
+ * @returns {string|null}
+ */
+const labelProblemOf = (row) => row.figure.points.map((point) => findPlotLabelProblem(point.original)).find(Boolean) ?? null
+
 const pointProblems = (index) => (checked.value.itemErrors[index] ?? []).map(describeItemMessage)
 
 /**

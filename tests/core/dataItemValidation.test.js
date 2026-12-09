@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { checkDataItemReferences, findCloseMatches, validateDataItems } from '../../src/core/dataItemValidation.js'
+import { checkDataItemReferences, findCloseMatches, findPlotLabelProblem, validateDataItems } from '../../src/core/dataItemValidation.js'
 import { DATA_ITEM_OPERATIONS, DATA_ITEM_VOCABULARY, readObsDataOptions } from '../../src/core/dataItemVocabulary.js'
 
 const PROTOCOL_INFO = { pre_times: [0, 0], sim_times: [[1, 2], [3]], params_to_change: {} }
@@ -169,5 +169,17 @@ describe('readObsDataOptions', () => {
       ],
     ])
     expect(vocabulary.operations[0].kwargs).toEqual(DATA_ITEM_OPERATIONS.find(({ name }) => name === 'AHP_minus_steady_state_min').kwargs)
+  })
+})
+
+describe('findPlotLabelProblem', () => {
+  const item = { data_item_name: 'r', data_type: 'constant', unit: 'u', operands: ['Katp_SS/I_Katp'], operation: 'max', value: 1, std: 1 }
+
+  it("says when CA can't label an item's plots, from its trace label or, without one, its first operand", () => {
+    expect(findPlotLabelProblem(item)).toMatch(/labels its plots 'Katp_SS\/I_Katp'.*give it a trace label/)
+    expect(findPlotLabelProblem({ ...item, trace_name_for_plotting: 'I_Katp rel' })).toBeNull()
+    expect(findPlotLabelProblem({ ...item, trace_name_for_plotting: 'I_Katp_rel_x' })).toMatch(/^Its trace label 'I_Katp_rel_x' has more than one underscore/)
+    expect(findPlotLabelProblem({ ...item, operands: [], data_item_name: 'a_b_c' })).toMatch(/'a_b_c'/)
+    expect(validateDataItems({ data_items: [item] }).itemWarnings[0].some((message) => message.includes('trace label'))).toBe(true)
   })
 })
