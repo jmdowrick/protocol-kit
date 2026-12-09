@@ -54,6 +54,8 @@ export const FIGURE_HELP = {
   csv: 'A CSV of x, value and optionally std, a row per point, with or without a header: x is the value of a protocol input, such as the step voltage, and each row goes where that input is nearest to it.',
   seriesCsv: "A CSV of t, value and optionally std, with t from the start of the sub-experiment: it is resampled to even steps of obs_dt, as CA compares sample k with the model at k·obs_dt.",
   newFigure: 'Add many data items at once, such as the points of an I–V curve: pick the variable and operation they share, then give a CSV of x, value[, std], one data item per row.',
+  reference:
+    "Add a data item the points' operation reads through this kwarg, such as the mean of the output in a reference sub-experiment to divide by: weight 0, so it isn't scored, and set on every point at once. One is made per experiment the points are in.",
   input: "The protocol input (params_to_change) that the CSV's x is the value of. Each row goes in the experiment, and sub-experiment, where that input is nearest to x. Or put rows in experiments by their order.",
 }
 

@@ -3,7 +3,8 @@ import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { countItemsInNoFigure, listDataFigures, removeDataFigure, setFigurePoints, updateDataFigure } from '../../src/core/dataFigures.js'
+import { countItemsInNoFigure, listDataFigures, removeDataFigure, setFigurePoints, setFigureReference, updateDataFigure } from '../../src/core/dataFigures.js'
+import { DATA_ITEM_VOCABULARY } from '../../src/core/dataItemVocabulary.js'
 import { validateDataItems } from '../../src/core/dataItemValidation.js'
 
 const RESOURCES = join(__dirname, '../resources')
@@ -109,5 +110,38 @@ describe('setFigurePoints', () => {
   it('removes a figure', () => {
     const [figure] = listDataFigures(DOCUMENT)
     expect(removeDataFigure(DOCUMENT, figure).data_items).toEqual([PEAK, SERIES])
+  })
+})
+
+describe('setFigureReference', () => {
+  const ratio = (experiment, sub, value) => ({
+    data_item_name: `I_rel_e${experiment + 1}s${sub + 1}`,
+    data_type: 'constant',
+    unit: 'dimensionless',
+    operands: ['i_Na/i_Na'],
+    operation: 'mean_over_reference',
+    value,
+    std: 0.05,
+    experiment_idx: experiment,
+    subexperiment_idx: sub,
+  })
+  const RATIOS = { protocol_info: { pre_times: [0], sim_times: [[1, 1, 1]], params_to_change: {} }, data_items: [PEAK, ratio(0, 1, 0.8), ratio(0, 2, 0.6)] }
+
+  it('adds one reference of weight 0 before the group, and names it in every point', () => {
+    const [, figure] = listDataFigures(RATIOS, { ...DATA_ITEM_VOCABULARY, operations: [...DATA_ITEM_VOCABULARY.operations, { name: 'mean_over_reference', operands: ['x'], kwargs: [], acceptsAny: false }] })
+    const edited = setFigureReference(RATIOS, figure, { kwarg: 'reference', operation: 'mean', operand: 'i_Na/i_Na', subexperiment: 0 })
+    expect(edited.data_items.map((item) => item.data_item_name)).toEqual(['V_peak', 'I_rel_ref', 'I_rel_e1s2', 'I_rel_e1s3'])
+    expect(edited.data_items[1]).toMatchObject({ operation: 'mean', operands: ['i_Na/i_Na'], weight: 0, value: 1, std: 1, experiment_idx: 0, subexperiment_idx: 0, item_name_for_plotting: 'i_Na/i_Na (mean_over_reference) reference' })
+    expect(edited.data_items.slice(2).map((item) => item.operation_kwargs)).toEqual([{ reference: 'I_rel_ref' }, { reference: 'I_rel_ref' }])
+    // Made again, it uses the one there.
+    const [, again] = listDataFigures(edited, { ...DATA_ITEM_VOCABULARY, operations: [...DATA_ITEM_VOCABULARY.operations, { name: 'mean_over_reference', operands: ['x'], kwargs: [], acceptsAny: false }] })
+    expect(setFigureReference(edited, again, { kwarg: 'reference', operation: 'mean', operand: 'i_Na/i_Na', subexperiment: 0 }).data_items).toHaveLength(4)
+  })
+
+  it('adds a reference per experiment the points are in', () => {
+    const [figure] = listDataFigures(DOCUMENT)
+    const edited = setFigureReference(DOCUMENT, figure, { kwarg: 'reference', operation: 'mean', operand: 'i_Na/i_Na', subexperiment: 0 })
+    expect(edited.data_items.slice(0, 3).map((item) => [item.data_item_name, item.experiment_idx])).toEqual([['I_peak_ref_e1', 0], ['I_peak_ref_e2', 1], ['I_peak_ref_e3', 2]])
+    expect(edited.data_items.filter((item) => item.operation === 'min').map((item) => item.operation_kwargs.reference)).toEqual(['I_peak_ref_e1', 'I_peak_ref_e2', 'I_peak_ref_e3'])
   })
 })

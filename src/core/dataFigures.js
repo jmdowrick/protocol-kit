@@ -168,3 +168,79 @@ export function setFigurePoints(document, figure, points) {
     for (const index of figure.points.map((point) => point.index).sort((a, b) => b - a)) if (!kept.has(index)) items.splice(index, 1)
   })
 }
+
+/**
+ * Gives a group's points a reference to divide by, or compare with, through one of their operation's kwargs: a data
+ * item of weight 0, so it isn't scored, that reduces a variable over a sub-experiment of each point's experiment (one
+ * item per experiment the points are in). Each is put before the group, as CA computes items in order, plotted under a
+ * name of its own, and each point's kwarg names its experiment's. A reference already there is used, not made again.
+ *
+ * @param {Object|Array} document
+ * @param {Object} figure - From listDataFigures.
+ * @param {{kwarg: string, operation: string, operand: string, subexperiment: number}} reference
+ * @returns {Object|Array}
+ */
+export function setFigureReference(document, figure, { kwarg, operation, operand, subexperiment }) {
+  const experiments = [...new Set(figure.points.map((point) => point.experiment))].sort((a, b) => a - b)
+  const taken = collectItemNames(document)
+  const stem = findNameStem(figure)
+  const groupName = `${figure.name} reference`
+  /**
+   * Finds a reference already made in an experiment: the same reduction of the same variable, there, of weight 0.
+   *
+   * @param {Array} items
+   * @param {number} experiment
+   * @returns {string|null} Its name.
+   */
+  function findReference(items, experiment) {
+    const found = items.find((item) => {
+      if (!isMapping(item)) return false
+      const row = readDataItem(item)
+      return row.weight === 0 && row.operation === operation && isSame(row.operands, [operand]) && row.experiment === experiment && row.subexperiment === subexperiment
+    })
+    return found ? readDataItem(found).name : null
+  }
+  return editDataItems(document, (items) => {
+    const first = Math.min(...figure.points.map((point) => point.index))
+    const unit = figure.shared.unit
+    const made = []
+    const names = new Map()
+    for (const experiment of experiments) {
+      const existing = findReference(items, experiment)
+      if (existing) {
+        names.set(experiment, existing)
+        continue
+      }
+      let name = `${stem}_ref${experiments.length > 1 ? `_e${experiment + 1}` : ''}`
+      for (let suffix = 2; taken.has(name); suffix++) name = `${stem}_ref${experiments.length > 1 ? `_e${experiment + 1}` : ''}_${suffix}`
+      taken.add(name)
+      names.set(experiment, name)
+      made.push(
+        buildDataItem({
+          ...readDataItem(null),
+          name,
+          dataType: 'constant',
+          operands: [operand],
+          operation,
+          unit,
+          // CA needs a value and a std above 0 of every item, though one of weight 0 isn't scored.
+          value: 1,
+          std: 1,
+          weight: 0,
+          experiment,
+          subexperiment,
+          plotType: '',
+          itemName: groupName,
+          comment: `The reference ${figure.name} divides by (${kwarg}): not scored, as its weight is 0.`,
+          original: null,
+        })
+      )
+    }
+    const shift = made.length
+    items.splice(first, 0, ...made)
+    for (const { index, experiment } of figure.points) {
+      const item = items[index + (index >= first ? shift : 0)]
+      if (isMapping(item)) item.operation_kwargs = { ...(isMapping(item.operation_kwargs) ? item.operation_kwargs : {}), [kwarg]: names.get(experiment) }
+    }
+  })
+}

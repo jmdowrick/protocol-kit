@@ -364,3 +364,36 @@ describe('DataItemsSection, rows placed in order', () => {
     expect(placed().at(-1)).toBe('no place left: these choices give 1 place for 3 rows')
   })
 })
+
+describe('DataItemsSection, a reference to divide by', () => {
+  const vocabulary = readObsDataOptions({
+    operations: ['mean', 'mean_over_reference'],
+    operation_operands: { mean_over_reference: { names: ['x'], variadic: false } },
+    operation_kwargs_schema: { mean_over_reference: [{ name: 'reference', default: null, type: 'string' }] },
+  })
+  const ratio = (sub, value) => ({ data_item_name: `I_rel_s${sub + 1}`, data_type: 'constant', unit: 'dimensionless', operands: ['i_Na/i_Na'], operation: 'mean_over_reference', value, std: 0.05, experiment_idx: 0, subexperiment_idx: sub })
+  const RATIOS = { protocol_info: { pre_times: [0], sim_times: [[1, 1, 1]], params_to_change: {} }, data_items: [ratio(1, 0.8), ratio(2, 0.6)] }
+
+  it("takes a number or an item's name in a kwarg of no default, operands or not", async () => {
+    mountSection(RATIOS, { vocabulary })
+    await rows()[0].find('[aria-label="details"]').trigger('click')
+    const field = rows()[0].find('input[aria-label="reference"]')
+    expect(field.attributes('list')).toBeDefined()
+    await field.setValue('0.5')
+    await field.trigger('change')
+    expect(lastDocument().data_items.map((item) => item.operation_kwargs)).toEqual([{ reference: 0.5 }, { reference: 0.5 }])
+  })
+
+  it('makes a reference of weight 0 and sets every point to it', async () => {
+    mountSection(RATIOS, { vocabulary })
+    await rows()[0].find('[aria-label="details"]').trigger('click')
+    await rows()[0].findAll('button').find((button) => button.text().startsWith('Make a reference for reference')).trigger('click')
+    expect(rows()[0].find('[aria-label="reference operation"]').element.value).toBe('mean')
+    await rows()[0].findAll('button').find((button) => button.text() === 'Add reference').trigger('click')
+    expect(lastDocument().data_items.map((item) => [item.data_item_name, item.weight, item.operation_kwargs])).toEqual([
+      ['I_rel_s2_ref', 0, undefined],
+      ['I_rel_s2', undefined, { reference: 'I_rel_s2_ref' }],
+      ['I_rel_s3', undefined, { reference: 'I_rel_s2_ref' }],
+    ])
+  })
+})

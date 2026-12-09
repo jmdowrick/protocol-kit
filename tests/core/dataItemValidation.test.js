@@ -147,7 +147,7 @@ describe('readObsDataOptions', () => {
     expect(readObsDataOptions(null)).toBe(DATA_ITEM_VOCABULARY)
   })
 
-  it('reads a kwarg CUFLynx calls a string for its None default as CA #536 does: a number, or an item for no operands', () => {
+  it('reads a kwarg CUFLynx calls a string for its None default: a number or an item, or an item for no operands', () => {
     const vocabulary = readObsDataOptions({
       operations: ['AHP_minus_steady_state_min', 'difference', 'labelled'],
       operation_operands: { difference: { names: [], variadic: false } },
@@ -158,7 +158,7 @@ describe('readObsDataOptions', () => {
       },
     })
     expect(vocabulary.operations.map(({ kwargs }) => kwargs.map(({ name, type }) => [name, type]))).toEqual([
-      [['spike_min_thresh', 'number']],
+      [['spike_min_thresh', 'number_or_data_item']],
       [
         ['subtract_from', 'data_item'],
         ['other', 'data_item'],

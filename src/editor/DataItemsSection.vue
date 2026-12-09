@@ -85,7 +85,7 @@
         </p>
 
         <div v-if="expanded.has(row.index)" :id="detailId(row)" class="od-detail">
-          <p v-if="row.operation" class="od-wide od-operation-help" data-testid="od-operation-help"><code>{{ row.operation }}</code> {{ describeOperation(row.operation) }}</p>
+          <p v-if="row.operation && describeOperation(row.operation) !== row.operation" class="od-wide od-operation-help" data-testid="od-operation-help"><code>{{ row.operation }}</code> {{ describeOperation(row.operation) }}</p>
           <p v-if="!isOnePoint(row)" class="od-wide od-figure-note" data-testid="od-figure-note">
             {{ row.figure.points.length }} data items plotted together (one item_name_for_plotting). What they share is set on every one here<template v-if="row.figure.mixed.length">; they differ in {{ row.figure.mixed.join(', ') }}, shown as the first point's</template>.
           </p>
@@ -147,6 +147,15 @@
                 :references="referenceNames(row)"
                 :read-only="!isEditable"
                 @update:model-value="(value) => setKwarg(row, 'operationKwargs', field.name, value)"
+              />
+              <ReferenceMaker
+                v-if="isEditable && referenceKwargs(row).length"
+                :document="document"
+                :figure="row.figure"
+                :kwargs="referenceKwargs(row)"
+                :operations="referenceOperations"
+                :variables="variablesWithTime"
+                @update:document="(edited) => addReference(row, edited)"
               />
             </template>
             <label v-else-if="column.key === 'plot'">
@@ -247,6 +256,7 @@ import Tooltip from 'primevue/tooltip'
 import DataFigurePoints from './DataFigurePoints.vue'
 import FigureCsvImport from './FigureCsvImport.vue'
 import KwargField from './KwargField.vue'
+import ReferenceMaker from './ReferenceMaker.vue'
 import SectionHeading from './SectionHeading.vue'
 import VariableCell from './VariableCell.vue'
 import VariableName from './VariableName.vue'
@@ -506,6 +516,23 @@ function addFigure({ placed, std }) {
   emit('select', index)
 }
 
+/**
+ * Takes a document with a group's reference added before it: the details open and the item selected move with the
+ * items the reference pushed down.
+ *
+ * @param {Object} row - The group's.
+ * @param {Object|Array} edited
+ */
+function addReference(row, edited) {
+  const added = listDataItems(edited).length - items.value.length
+  const first = Math.min(...row.figure.points.map((point) => point.index))
+  const shift = (index) => (index >= first ? index + added : index)
+  expanded.value = new Set([...expanded.value].map(shift))
+  addedSlots.value = new Map([...addedSlots.value].map(([index, count]) => [shift(index), count]))
+  emitDocument(edited)
+  if (props.selected != null && shift(props.selected) !== props.selected) emit('select', shift(props.selected))
+}
+
 /** Adds a time series (a series item), whose samples a CSV then gives, and opens it. */
 function addTimeSeries() {
   const index = items.value.length
@@ -641,6 +668,11 @@ function setKwarg(row, group, name, value) {
  * @returns {string[]}
  */
 const referenceNames = (row) => items.value.filter((item) => !row.figure.points.some((point) => point.index === item.index) && item.name).map((item) => item.name)
+
+// The kwargs of an item's operation that may name another item, which a reference is made for.
+const referenceKwargs = (row) => (operationSpec(row)?.kwargs ?? []).filter(({ type }) => type === 'data_item' || type === 'number_or_data_item')
+// The operations a reference may take: those of one operand, which it reduces.
+const referenceOperations = computed(() => props.vocabulary.operations.filter(({ operands, acceptsAny }) => operands.length === 1 && !acceptsAny).map(({ name }) => name))
 
 /**
  * Finds a cost func, among the host's or CA's own.
