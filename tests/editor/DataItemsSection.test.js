@@ -260,7 +260,7 @@ describe('DataItemsSection, figures', () => {
     expect(rows()[0].find('[aria-label="name"]').element.value).toBe('i_Na/i_Na (min)')
     expect(rows()[0].findAll('.od-cell').map((cell) => cell.text())).toEqual(['2 points', '', '2 experiments', 'sub 2'])
     await rows()[0].find('[aria-label="details"]').trigger('click')
-    expect(rows()[0].find('[data-testid="od-figure-note"]').text()).toContain('2 points from one figure')
+    expect(rows()[0].find('[data-testid="od-figure-note"]').text()).toContain('2 data items plotted together')
     expect(rows()[0].findAll('[data-testid="od-point-row"]')).toHaveLength(2)
   })
 
@@ -323,5 +323,30 @@ describe('DataItemsSection, figures', () => {
     expect(rows()[0].findAll('[data-testid="od-point-row"]')[1].text()).toContain('-2.5')
     expect(wrapper.find('input, select, textarea').exists()).toBe(false)
     expect(wrapper.findAll('button').some((button) => ['Paste', 'Add point'].includes(button.text()))).toBe(false)
+  })
+})
+
+describe('DataItemsSection, data items from a CSV', () => {
+  const IV = { protocol_info: { pre_times: [0, 0], sim_times: [[1, 2], [1, 2]], params_to_change: { 'm/V_step': [[-80, -40], [-80, 0]] } }, data_items: [PEAK] }
+
+  it('adds a data item per row, sharing the variable, operation and unit chosen, where the input is nearest x', async () => {
+    mountSection(IV)
+    await wrapper.findAll('button').find((button) => button.text() === 'Import data items from CSV').trigger('click')
+    const form = () => wrapper.find('[data-testid="od-new-figure"]')
+    await form().findAll('button').find((button) => button.text() === 'Paste').trigger('click')
+    await form().find('[aria-label="pasted CSV"]').setValue('V,I,sd\n-40,-1.2,0.1\n0.3,-0.4,0.05')
+    await form().find('[aria-label="in sub-experiment"]').setValue('1')
+    // Not before a variable is picked.
+    expect(form().findAll('button').find((button) => button.text() === 'Add data items').attributes('disabled')).toBeDefined()
+    wrapper.findAllComponents(VariableCell).at(-1).vm.$emit('update:modelValue', 'i_Na/i_Na')
+    await wrapper.vm.$nextTick()
+    await form().find('[aria-label="figure operation"]').setValue('min')
+    await form().find('[aria-label="figure unit"]').setValue('nA')
+    await form().findAll('button').find((button) => button.text() === 'Add data items').trigger('click')
+    expect(lastDocument().data_items.slice(1)).toEqual([
+      expect.objectContaining({ data_item_name: 'i_Na_min_e1', operands: ['i_Na/i_Na'], operation: 'min', unit: 'nA', value: -1.2, std: 0.1, experiment_idx: 0, subexperiment_idx: 1 }),
+      expect.objectContaining({ data_item_name: 'i_Na_min_e2', value: -0.4, std: 0.05, experiment_idx: 1, subexperiment_idx: 1 }),
+    ])
+    expect(wrapper.find('[data-testid="od-new-figure"]').exists()).toBe(false)
   })
 })

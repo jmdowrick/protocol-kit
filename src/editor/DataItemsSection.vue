@@ -87,8 +87,19 @@
         <div v-if="expanded.has(row.index)" :id="detailId(row)" class="od-detail">
           <p v-if="row.operation" class="od-wide od-operation-help" data-testid="od-operation-help"><code>{{ row.operation }}</code> {{ describeOperation(row.operation) }}</p>
           <p v-if="!isOnePoint(row)" class="od-wide od-figure-note" data-testid="od-figure-note">
-            {{ row.figure.points.length }} points from one figure. What they share is set on every point here<template v-if="row.figure.mixed.length">; they differ in {{ row.figure.mixed.join(', ') }}, shown as the first point's</template>.
+            {{ row.figure.points.length }} data items plotted together (one item_name_for_plotting). What they share is set on every one here<template v-if="row.figure.mixed.length">; they differ in {{ row.figure.mixed.join(', ') }}, shown as the first point's</template>.
           </p>
+          <!-- The points of several first: they are what the row stands for. -->
+          <DataFigurePoints
+            v-if="!isOnePoint(row)"
+            :document="document"
+            :figure="row.figure"
+            :is-editable="isEditable"
+            :problems="pointProblems"
+            :selected="selected"
+            @select="(index) => emit('select', index)"
+            @update:document="emitDocument"
+          />
           <template v-for="column in detailColumns" :key="column.key">
             <div v-if="column.key === 'operands'" class="od-field">
               <span class="od-has-help" v-tooltip.top="DATA_ITEM_HELP.operands">operands</span>
@@ -163,6 +174,7 @@
             </label>
           </template>
           <DataFigurePoints
+            v-if="isOnePoint(row)"
             :document="document"
             :figure="row.figure"
             :is-editable="isEditable"
@@ -177,7 +189,42 @@
     </ul>
     <div v-if="isEditable" class="od-add-row">
       <Button label="Add data item" icon="pi pi-plus" size="small" text @click="add" />
+      <Button v-if="!newFigure" label="Import data items from CSV" icon="pi pi-upload" size="small" text v-tooltip.top="FIGURE_HELP.newFigure" @click="startNewFigure" />
       <Button label="Add time series" icon="pi pi-chart-line" size="small" text v-tooltip.top="FIGURE_HELP.seriesCsv" @click="addTimeSeries" />
+    </div>
+    <div v-if="newFigure" class="od-new-figure" data-testid="od-new-figure">
+      <p class="od-new-figure-title">Data items from a CSV, one per row: first what they share, then the rows.</p>
+      <div class="od-new-figure-fields">
+        <label>
+          variable
+          <VariableCell v-model="newFigure.operand" :variables="variablesWithTime" aria-label="figure variable" />
+        </label>
+        <label>
+          operation
+          <select v-model="newFigure.operation" aria-label="figure operation">
+            <option v-for="option in ['', ...operationNames]" :key="option" :value="option" :title="describeOperation(option)">{{ option || '(none)' }}</option>
+          </select>
+        </label>
+        <label>
+          unit
+          <input v-model="newFigure.unit" type="text" aria-label="figure unit" />
+        </label>
+        <label>
+          name
+          <input v-model="newFigure.name" type="text" :placeholder="suggestFigureName()" aria-label="figure name" />
+        </label>
+      </div>
+      <FigureCsvImport
+        :document="document"
+        kind="points"
+        :defaults="{ sub: 0, std: 1 }"
+        :blocked="newFigure.operand ? '' : 'Pick the variable the data items are of.'"
+        apply-label="Add data items"
+        @apply="addFigure"
+        @cancel="newFigure = null"
+      >
+        <template #after><Button label="Cancel" text size="small" severity="secondary" @click="newFigure = null" /></template>
+      </FigureCsvImport>
     </div>
     <p v-if="preservedCount" class="od-note" data-testid="od-preserved">
       {{ preservedCount }} non-editable item(s) (frequency / custom operation / series read from files) will be preserved unchanged.
@@ -198,6 +245,7 @@ import Button from 'primevue/button'
 import Tooltip from 'primevue/tooltip'
 
 import DataFigurePoints from './DataFigurePoints.vue'
+import FigureCsvImport from './FigureCsvImport.vue'
 import KwargField from './KwargField.vue'
 import SectionHeading from './SectionHeading.vue'
 import VariableCell from './VariableCell.vue'
@@ -206,7 +254,7 @@ import { DATA_ITEM_HELP, FIGURE_HELP, describeOperation } from './fieldHelp.js'
 import { labelExperiment, labelSubexperiment } from './itemPlaces.js'
 import { DATA_ITEM_COLUMNS, isReadOnlyPreset, resolveDataItemColumns } from './dataItemColumns.js'
 import './obsDataRows.css'
-import { countItemsInNoFigure, listDataFigures, removeDataFigure, updateDataFigure } from '../core/dataFigures.js'
+import { countItemsInNoFigure, listDataFigures, removeDataFigure, setFigurePoints, updateDataFigure } from '../core/dataFigures.js'
 import { addDataItem, createDataItem, listDataItems, updateDataItem } from '../core/dataItems.js'
 import { validateDataItems } from '../core/dataItemValidation.js'
 import { DATA_ITEM_COST_TYPES, DATA_ITEM_VOCABULARY } from '../core/dataItemVocabulary.js'
@@ -417,6 +465,43 @@ function toggle(row) {
 function add() {
   const index = items.value.length
   emitDocument(addDataItem(props.document, createDataItem()))
+  expanded.value = new Set([...expanded.value, index])
+  emit('select', index)
+}
+
+// The new figure being imported from a CSV: what its points share.
+const newFigure = ref(null)
+
+/** Opens the form for a new figure from a CSV. */
+const startNewFigure = () => (newFigure.value = { operand: '', operation: 'max', unit: 'dimensionless', name: '' })
+
+/**
+ * Names a new figure's points by default: its variable's name and its operation, apart from every item.
+ *
+ * @returns {string}
+ */
+const suggestFigureName = () =>
+  newFigure.value?.operand ? findFreeItemName(props.document, [newFigure.value.operand.split('/').pop(), newFigure.value.operation].filter(Boolean).join('_')) : 'from the variable'
+
+/**
+ * Adds the new figure: an item for its first point, then the rest, each where the CSV put it, named for its place.
+ *
+ * @param {{placed: Array<{row: Object, place: Object}>, std: number}} result - From FigureCsvImport.
+ */
+function addFigure({ placed, std }) {
+  const { operand, operation, unit, name } = newFigure.value
+  const index = items.value.length
+  const withItem = addDataItem(props.document, { ...createDataItem(), name: name.trim() || suggestFigureName(), operands: [operand], operation, unit })
+  const first = listDataItems(withItem)[index]
+  const points = placed.map(({ row, place }, position) => ({
+    ...(position === 0 ? { index, name: null } : {}),
+    experiment: place.experiment,
+    subexperiment: place.subexperiment,
+    value: row.value,
+    std: row.std ?? std,
+  }))
+  emitDocument(setFigurePoints(withItem, { points: [first] }, points))
+  newFigure.value = null
   expanded.value = new Set([...expanded.value, index])
   emit('select', index)
 }

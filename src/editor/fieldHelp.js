@@ -53,6 +53,7 @@ export const FIGURE_HELP = {
   points: "Each point's place (experiment and sub-experiment), value and std. Each is a data item of its own in obs_data, named for its place unless you name it.",
   csv: 'A CSV of x, value and optionally std, a row per point, with or without a header: x is the value of a protocol input, such as the step voltage, and each row goes where that input is nearest to it.',
   seriesCsv: "A CSV of t, value and optionally std, with t from the start of the sub-experiment: it is resampled to even steps of obs_dt, as CA compares sample k with the model at k·obs_dt.",
+  newFigure: 'Add many data items at once, such as the points of an I–V curve: pick the variable and operation they share, then give a CSV of x, value[, std], one data item per row.',
   input: "The protocol input (params_to_change) that the CSV's x is the value of. Each row goes in the experiment, and sub-experiment, where that input is nearest to x. Or put rows in experiments by their order.",
 }
 
