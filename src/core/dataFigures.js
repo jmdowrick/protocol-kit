@@ -109,7 +109,7 @@ function collectItemNames(document) {
  * @returns {string}
  */
 function findNameStem(figure) {
-  const name = figure.points[0]?.name || figure.name || 'data'
+  const name = figure.points[0]?.name || (figure.name ?? '').replace(/\W+/g, '_').replace(/^_+|_+$/g, '') || 'data'
   return name.replace(/_e\d+(s\d+)?(_\d+)?$/, '') || name
 }
 
@@ -165,6 +165,14 @@ export function setFigurePoints(document, figure, points) {
       })
     const last = Math.max(...figure.points.map((point) => point.index))
     items.splice(last + 1, 0, ...added)
+    // A point whose group CA would name otherwise, as one of no operands takes its own name as its trace's, is named
+    // the figure's, so the points stay one figure.
+    const figureName = figure.name ?? nameDataItemForPlotting(template)
+    const name = figureName.trim() || stem
+    const members = [...figure.points.filter((point) => kept.has(point.index)).map((point) => items[point.index]), ...added]
+    if (figure.isNamed || members.some((item) => nameDataItemForPlotting(item) !== figureName)) {
+      for (const item of members) if (isMapping(item) && nameDataItemForPlotting(item) !== name) item.item_name_for_plotting = name
+    }
     for (const index of figure.points.map((point) => point.index).sort((a, b) => b - a)) if (!kept.has(index)) items.splice(index, 1)
   })
 }

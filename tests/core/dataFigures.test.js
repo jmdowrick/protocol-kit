@@ -145,3 +145,22 @@ describe('setFigureReference', () => {
     expect(edited.data_items.filter((item) => item.operation === 'min').map((item) => item.operation_kwargs.reference)).toEqual(['I_peak_ref_e1', 'I_peak_ref_e2', 'I_peak_ref_e3'])
   })
 })
+
+describe('setFigurePoints, an item of no operands', () => {
+  it('keeps the points one figure, though CA names each by its own name, and names them from the figure', () => {
+    const document = { protocol_info: { pre_times: [0], sim_times: [[1, 1, 1]], params_to_change: {} }, data_items: [{ data_item_name: '', data_type: 'constant', unit: 'dimensionless', operands: [], operation: 'max', value: 1, std: 1, experiment_idx: 0, subexperiment_idx: 0 }] }
+    const [figure] = listDataFigures(document)
+    const edited = setFigurePoints(document, figure, [
+      { ...figure.points[0], value: 0.9 },
+      { experiment: 0, subexperiment: 1, value: 0.8, std: 1 },
+      { experiment: 0, subexperiment: 2, value: 0.7, std: 1 },
+    ])
+    expect(edited.data_items.map((item) => item.data_item_name)).toEqual(['', 'max_e1s2', 'max_e1s3'])
+    const figures = listDataFigures(edited)
+    expect(figures).toHaveLength(1)
+    expect(figures[0].points).toHaveLength(3)
+    // Its operands set later, they stay together.
+    const withOperand = updateDataFigure(edited, figures[0], { operands: ['m/x'] })
+    expect(listDataFigures(withOperand)[0].points).toHaveLength(3)
+  })
+})
